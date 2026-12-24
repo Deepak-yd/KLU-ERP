@@ -17,6 +17,9 @@ public class Faculty {
     @Column(nullable = false)
     private String name;
 
+    @Column(name = "institutional_id", nullable = false, unique = true, length = 64)
+    private String institutionalId;
+
     private String department;
     private Double feedbackScore;
     private Integer authoredModules;

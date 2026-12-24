@@ -1,135 +1,545 @@
-import React from 'react';
-import { UserPlus, MoreVertical, Edit2, Trash2, Shield, Search, Filter, ShieldCheck, Mail } from 'lucide-react';
-import Card from '../../components/ui/Card.jsx';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Activity, Building2, CheckCircle2, Edit2, FileText, GraduationCap,
+  Lock, Package, Plus, Search, ShieldCheck, Trash2, Unlock, User
+} from 'lucide-react';
+import API_BASE_URL from '../../config';
 import Badge from '../../components/ui/Badge.jsx';
+import Card from '../../components/ui/Card.jsx';
+import PageHeader from '../../components/ui/PageHeader.jsx';
+import SummaryStatCard from '../../components/ui/SummaryStatCard.jsx';
+import UserFormModal, { ADMIN_ROLES, DEPARTMENTS } from '../../components/admin/UserFormModal.jsx';
+import UserDeleteModal from '../../components/admin/UserDeleteModal.jsx';
+import ProfileExtendedEditModal from '../../components/profile/ProfileExtendedEditModal.jsx';
+import { buildPermissionMatrix } from '../../components/admin/PermissionMatrixTable.jsx';
+
+const ROLE_BADGE_CLASS = {
+  ADMIN: 'bg-red-500/15 text-red-400',
+  STUDENT: 'bg-sky-500/15 text-sky-400',
+  FACULTY: 'bg-emerald-500/15 text-emerald-400',
+  WARDEN: 'bg-amber-500/15 text-amber-400',
+};
+
+const emptyForm = (defaultPackageId = '') => ({
+  username: '',
+  password: '',
+  name: '',
+  email: '',
+  role: 'STUDENT',
+  active: true,
+  phone: '',
+  hostelBlock: '',
+  roomNumber: '',
+  department: DEPARTMENTS[0],
+  admissionYear: new Date().getFullYear(),
+  courseId: '',
+  cgpa: '',
+  feeDue: '',
+  attendancePercentage: '',
+  completionPercentage: '',
+  activeCoursesCount: '',
+  feedbackScore: '',
+  authoredModules: '',
+  researchCitations: '',
+  industrySyncPct: '',
+  packageId: defaultPackageId,
+  customizePermissions: false,
+  permissionOverrides: [],
+});
+
+const request = async (path, options = {}) => {
+  const token = localStorage.getItem('token');
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
+  });
+  const text = await response.text();
+  const payload = text ? JSON.parse(text) : {};
+  if (!response.ok) throw new Error(payload.message || `Request failed (${response.status}).`);
+  return payload;
+};
+
+const numericOrNull = (value) => (value === '' || value == null ? null : Number(value));
 
 const AdminUsers = () => {
-  const users = [
-    { id: 'SYS_001', name: 'Identity Admin', username: 'admin_sys', role: 'ADMIN', status: 'ACTIVE', lastRef: '2m ago' },
-    { id: 'FAC_092', name: 'Dr. Sarah Smith', username: 'smith_fac', role: 'FACULTY', status: 'ACTIVE', lastRef: '45m ago' },
-    { id: 'STD_441', name: 'John Doe', username: 'john_std', role: 'STUDENT', status: 'ACTIVE', lastRef: '1h ago' },
-    { id: 'STD_442', name: 'Jane Wilson', username: 'jane_std', role: 'STUDENT', status: 'INACTIVE', lastRef: '3d ago' },
-    { id: 'FAC_095', name: 'Prof. James Cooper', username: 'cooper_fac', role: 'FACULTY', status: 'ACTIVE', lastRef: '14m ago' },
-  ];
+  const [users, setUsers] = useState([]);
+  const [overview, setOverview] = useState(null);
+  const [packages, setPackages] = useState([]);
+  const [modules, setModules] = useState([]);
+  const [query, setQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState('ALL');
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingUserId, setEditingUserId] = useState(null);
+  const [form, setForm] = useState(() => emptyForm());
+  const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [extendedTarget, setExtendedTarget] = useState(null);
+
+  const currentUser = useMemo(() => JSON.parse(localStorage.getItem('user') || '{}'), []);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([request('/api/admin/packages'), request('/api/admin/modules')])
+      .then(([pkgRows, modRows]) => {
+        if (!active) return;
+        setPackages(Array.isArray(pkgRows) ? pkgRows : []);
+        setModules(Array.isArray(modRows) ? modRows : []);
+      })
+      .catch((err) => {
+        if (active) setError(err.message);
+      });
+    return () => { active = false; };
+  }, [refreshKey]);
+
+  useEffect(() => {
+    let active = true;
+    const load = () => {
+      const params = new URLSearchParams();
+      if (query.trim()) params.set('query', query.trim());
+      if (roleFilter !== 'ALL') params.set('role', roleFilter);
+      Promise.all([
+        request(`/api/admin/users?${params.toString()}`),
+        request('/api/admin/overview'),
+      ])
+        .then(([userRows, overviewData]) => {
+          if (!active) return;
+          setUsers(Array.isArray(userRows) ? userRows : []);
+          setOverview(overviewData);
+        })
+        .catch((loadError) => {
+          if (active) setError(loadError.message);
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    };
+    setLoading(true);
+    load();
+    const intervalId = window.setInterval(load, 15000);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, [query, roleFilter, refreshKey]);
+
+  const defaultPackageForRole = (role) =>
+    packages.find((p) => p.targetRole === role && p.systemDefault) ||
+    packages.find((p) => p.targetRole === role) ||
+    packages[0] ||
+    null;
+
+  const selectedPackage = useMemo(
+    () => packages.find((p) => String(p.id) === String(form.packageId)) || null,
+    [packages, form.packageId]
+  );
+
+  const openCreate = () => {
+    const defPkg = defaultPackageForRole('STUDENT');
+    setEditingUserId(null);
+    setForm({
+      ...emptyForm(defPkg ? String(defPkg.id) : ''),
+      permissionOverrides: buildPermissionMatrix(modules, defPkg?.permissions || []),
+    });
+    setError('');
+    setNotice('');
+    setIsModalOpen(true);
+  };
+
+  const openEdit = async (user) => {
+    setError('');
+    setNotice('');
+    try {
+      const details = await request(`/api/admin/users/${user.id}`);
+      const pkg = packages.find((p) => p.id === details.packageId) || defaultPackageForRole(details.role);
+      setEditingUserId(details.id);
+      setForm({
+        ...emptyForm(pkg ? String(pkg.id) : ''),
+        ...details,
+        password: '',
+        active: details.active !== false,
+        packageId: details.packageId ? String(details.packageId) : (pkg ? String(pkg.id) : ''),
+        customizePermissions: Boolean(details.hasCustomOverrides),
+        permissionOverrides: buildPermissionMatrix(
+          modules,
+          details.effectivePermissions?.length ? details.effectivePermissions : (pkg?.permissions || [])
+        ),
+        courseId: details.courseId ?? '',
+        cgpa: details.cgpa ?? '',
+        feeDue: details.feeDue ?? '',
+        attendancePercentage: details.attendancePercentage ?? '',
+        completionPercentage: details.completionPercentage ?? '',
+        activeCoursesCount: details.activeCoursesCount ?? '',
+        feedbackScore: details.feedbackScore ?? '',
+        authoredModules: details.authoredModules ?? '',
+        researchCitations: details.researchCitations ?? '',
+        industrySyncPct: details.industrySyncPct ?? '',
+      });
+      setIsModalOpen(true);
+    } catch (loadError) {
+      setError(loadError.message);
+    }
+  };
+
+  const handleRoleChange = (e) => {
+    const newRole = e.target.value;
+    const defPkg = defaultPackageForRole(newRole);
+    setForm((current) => ({
+      ...current,
+      role: newRole,
+      packageId: defPkg ? String(defPkg.id) : current.packageId,
+      department: (newRole === 'STUDENT' || newRole === 'FACULTY')
+        ? (DEPARTMENTS.includes(current.department) ? current.department : DEPARTMENTS[0])
+        : (newRole === 'WARDEN' ? 'HOSTEL' : 'ADMIN'),
+      permissionOverrides: buildPermissionMatrix(modules, defPkg?.permissions || []),
+    }));
+  };
+
+  const handlePackageChange = (e) => {
+    const pkgId = e.target.value;
+    const pkg = packages.find((p) => String(p.id) === String(pkgId));
+    setForm((current) => ({
+      ...current,
+      packageId: pkgId,
+      permissionOverrides: buildPermissionMatrix(modules, pkg?.permissions || []),
+    }));
+  };
+
+  const toggleOverrideFlag = (moduleKey, flagKey) => {
+    setForm((current) => ({
+      ...current,
+      permissionOverrides: current.permissionOverrides.map((row) =>
+        row.module === moduleKey ? { ...row, [flagKey]: !row[flagKey] } : row
+      ),
+    }));
+  };
+
+  const changeOverrideScope = (moduleKey, scope) => {
+    setForm((current) => ({
+      ...current,
+      permissionOverrides: current.permissionOverrides.map((row) =>
+        row.module === moduleKey ? { ...row, dataScope: scope } : row
+      ),
+    }));
+  };
+
+  const updateForm = (field) => (event) => {
+    const value = event.target.type === 'checkbox' ? event.target.checked : event.target.value;
+    setForm((current) => ({ ...current, [field]: value }));
+  };
+
+  const submitForm = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    setError('');
+    setNotice('');
+    const body = {
+      username: form.username.trim() || undefined,
+      password: form.password || undefined,
+      name: form.name,
+      email: form.email,
+      role: form.role,
+      active: Boolean(form.active),
+      phone: form.phone || undefined,
+      hostelBlock: form.hostelBlock || undefined,
+      roomNumber: form.roomNumber || undefined,
+      department: form.department,
+      packageId: form.packageId ? Number(form.packageId) : null,
+      customizePermissions: Boolean(form.customizePermissions),
+      permissionOverrides: form.customizePermissions
+        ? form.permissionOverrides.map((row) => ({
+            module: row.module,
+            dataScope: row.dataScope,
+            canView: row.canView,
+            canCreate: row.canCreate,
+            canEdit: row.canEdit,
+            canUpload: row.canUpload,
+            canDelete: row.canDelete,
+            canApprove: row.canApprove,
+            canExport: row.canExport,
+          }))
+        : [],
+      admissionYear: numericOrNull(form.admissionYear),
+      courseId: numericOrNull(form.courseId),
+      cgpa: numericOrNull(form.cgpa),
+      feeDue: numericOrNull(form.feeDue),
+      attendancePercentage: numericOrNull(form.attendancePercentage),
+      completionPercentage: numericOrNull(form.completionPercentage),
+      activeCoursesCount: numericOrNull(form.activeCoursesCount),
+      feedbackScore: numericOrNull(form.feedbackScore),
+      authoredModules: numericOrNull(form.authoredModules),
+      researchCitations: numericOrNull(form.researchCitations),
+      industrySyncPct: form.industrySyncPct || undefined,
+    };
+
+    try {
+      const saved = await request(
+        editingUserId ? `/api/admin/users/${editingUserId}` : '/api/admin/users',
+        { method: editingUserId ? 'PUT' : 'POST', body: JSON.stringify(body) }
+      );
+      setIsModalOpen(false);
+      setNotice(
+        editingUserId
+          ? `Updated ${saved.username} (${saved.role} · ${saved.packageName || 'Default'}).`
+          : `Created ${saved.username} (${saved.role} · ${saved.packageName || 'Default'}).`
+      );
+      setRefreshKey((value) => value + 1);
+    } catch (saveError) {
+      setError(saveError.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openExtendedDetails = async (u) => {
+    setError('');
+    try {
+      const details = await request(`/api/admin/discipline/users/${u.id}/extended-profile`);
+      setExtendedTarget({ id: u.id, label: `${u.name || u.username} (${u.username})`, details });
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const toggleSuspension = async (u) => {
+    setError('');
+    setNotice('');
+    try {
+      if (u.suspended) {
+        await request(`/api/admin/discipline/users/${u.id}/lift-suspension`, { method: 'POST' });
+        setNotice(`Suspension lifted for "${u.username}". Full package permissions restored.`);
+      } else {
+        const reason = window.prompt(`Enter suspension reason for ${u.name || u.username} (locks ERP to View-Only details):`, 'Disciplinary review');
+        if (reason == null) return;
+        await request(`/api/admin/discipline/users/${u.id}/suspend`, {
+          method: 'POST',
+          body: JSON.stringify({ reason }),
+        });
+        setNotice(`Suspended "${u.username}" — ERP functions locked to View-Only.`);
+      }
+      setRefreshKey((v) => v + 1);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setError('');
+    setNotice('');
+    try {
+      await request(`/api/admin/users/${deleteTarget.id}`, { method: 'DELETE' });
+      setNotice(`Deleted user "${deleteTarget.username}".`);
+      setDeleteTarget(null);
+      setRefreshKey((v) => v + 1);
+    } catch (err) {
+      setError(err.message);
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
-    <div className="space-y-8 pb-12 animate-in fade-in duration-700">
-      {/* 0. Header Node */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-        <div className="flex flex-col gap-2">
-            <h2 className="text-3xl font-black italic tracking-tighter uppercase text-slate-900 dark:text-white">
-            Identity <span className="text-red-600">Registry.</span>
-            </h2>
-            <p className="text-[10px] font-black uppercase tracking-[0.4em] text-slate-500 opacity-60 italic">Node: SECURITY_CORE_ALPHA // User Permissions Valid</p>
-        </div>
-        <button className="w-full md:w-auto bg-red-600 text-white px-8 py-5 rounded-2xl text-[10px] font-black uppercase tracking-[0.4em] shadow-glow shadow-red-600/20 hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-4 group">
-            <UserPlus size={16} className="group-hover:rotate-12 transition-transform" />
-            Initialize User Node
-        </button>
-      </div>
+    <div className="space-y-8 pb-12 animate-in fade-in duration-500">
+      <PageHeader
+        title="User"
+        accent="Management."
+        subtitle="Full CRUD control for Admin, Student, Faculty, and Warden accounts, including access packages and per-user permissions."
+        actions={(
+          <button
+            onClick={openCreate}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-6 py-4 text-xs font-black uppercase tracking-widest text-white transition hover:bg-red-700"
+          >
+            <Plus size={16} /> Create User
+          </button>
+        )}
+      />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* 1. Global Identity Stats */}
-        <div className="lg:col-span-12 grid grid-cols-1 md:grid-cols-4 gap-6">
-            <StatSmall label="Total Identity Nodes" val="2,450" color="text-indigo-500" />
-            <StatSmall label="Active Synced" val="1,220" color="text-emerald-500" />
-            <StatSmall label="Inactive/Paused" val="45" color="text-slate-400" />
-            <StatSmall label="Permission Alerts" val="02" color="text-red-600" />
+      {error && <div role="alert" className="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-400">{error}</div>}
+      {notice && (
+        <div role="status" className="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-sm text-emerald-400">
+          <CheckCircle2 size={16} /> {notice}
+        </div>
+      )}
+
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <SummaryStatCard icon={User} label="Total Users" value={overview?.totalUsers} />
+        <SummaryStatCard icon={ShieldCheck} label="Admins" value={overview?.totalAdmins} />
+        <SummaryStatCard icon={GraduationCap} label="Students" value={overview?.totalStudents} />
+        <SummaryStatCard icon={Activity} label="Faculty" value={overview?.totalFaculty} />
+        <SummaryStatCard icon={Building2} label="Wardens" value={overview?.totalWardens} />
+      </section>
+
+      <Card className="border-white/5 bg-white dark:bg-[#0a0a0b]">
+        <div className="flex flex-col gap-4 border-b border-slate-100 p-5 dark:border-white/5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            {['ALL', ...ADMIN_ROLES].map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setRoleFilter(r)}
+                className={`rounded-xl px-4 py-2 text-[10px] font-black uppercase tracking-widest transition ${
+                  roleFilter === r
+                    ? 'bg-red-600 text-white'
+                    : 'border border-white/10 bg-white/5 text-slate-400 hover:text-white'
+                }`}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+          <label className="relative block w-full lg:max-w-sm">
+            <Search size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-4 text-sm font-semibold text-slate-900 outline-none focus:border-red-500 dark:border-white/10 dark:bg-white/5 dark:text-white"
+              placeholder="Search ID, name, email, package..."
+            />
+          </label>
         </div>
 
-        {/* 2. Main Identity Matrix */}
-        <div className="lg:col-span-12">
-            <Card className="bg-white dark:bg-[#0a0a0b] border-white/5 overflow-hidden shadow-2xl">
-                <div className="p-8 border-b border-slate-100 dark:border-white/5 flex flex-col md:flex-row items-center justify-between gap-6">
-                    <div className="relative w-full md:w-96 group">
-                        <Search className="absolute left-6 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-red-600 transition-colors" size={20} />
-                        <input 
-                            type="text" 
-                            placeholder="Identify System Node..." 
-                            className="w-full bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-2xl py-5 pl-16 pr-6 outline-none focus:border-red-600/30 dark:focus:bg-white/10 transition-all font-bold tracking-tight text-xs uppercase"
-                        />
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[900px]">
+            <thead>
+              <tr className="bg-slate-50 text-left dark:bg-white/[0.02]">
+                {['Username / ID', 'Name & Email', 'Role', 'Access Package', 'Dept / Hostel', 'Status', 'Actions'].map((h) => (
+                  <th key={h} className="px-5 py-4 text-[9px] font-black uppercase tracking-widest text-slate-400">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+              {!loading && users.map((u) => (
+                <tr key={u.id} className="transition hover:bg-slate-50 dark:hover:bg-white/[0.02]">
+                  <td className="px-5 py-4 font-mono text-xs font-bold text-red-500">{u.username}</td>
+                  <td className="px-5 py-4">
+                    <p className="text-sm font-bold text-slate-900 dark:text-white">{u.name}</p>
+                    <p className="mt-0.5 text-xs text-slate-500">{u.email || 'No email'}</p>
+                  </td>
+                  <td className="px-5 py-4">
+                    <Badge className={ROLE_BADGE_CLASS[u.role] || 'bg-slate-500/10 text-slate-400'}>{u.role}</Badge>
+                  </td>
+                  <td className="px-5 py-4">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+                      <Package size={13} className="text-red-500" />
+                      <span>{u.packageName || 'Default'}</span>
+                      {u.hasCustomOverrides && (
+                        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-black uppercase text-amber-400">
+                          Custom
+                        </span>
+                      )}
                     </div>
-                    <div className="flex items-center gap-4 w-full md:w-auto">
-                        <button className="flex-1 md:flex-none p-5 bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-2xl text-slate-500 hover:text-red-600 transition-all">
-                            <Filter size={18} />
-                        </button>
-                        <button className="flex-1 md:flex-none p-5 bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-2xl text-slate-500 hover:text-red-600 transition-all text-[10px] font-black uppercase tracking-widest px-8">
-                            Bulk Action Matrix
-                        </button>
+                  </td>
+                  <td className="px-5 py-4 text-xs text-slate-400">
+                    {u.department || '—'}
+                    {u.hostelBlock && <p className="text-[10px] text-slate-500">{u.hostelBlock}{u.roomNumber ? ` · ${u.roomNumber}` : ''}</p>}
+                  </td>
+                  <td className="px-5 py-4">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-black uppercase ${
+                        u.active ? 'bg-emerald-500/15 text-emerald-400' : 'bg-slate-500/15 text-slate-400'
+                      }`}>
+                        {u.active ? 'Active' : 'Inactive'}
+                      </span>
+                      {u.suspended && (
+                        <span className="rounded-full bg-red-500/20 border border-red-500/30 px-2.5 py-1 text-[10px] font-black uppercase text-red-300">
+                          Suspended
+                        </span>
+                      )}
                     </div>
-                </div>
-
-                <div className="overflow-x-auto">
-                    <table className="w-full">
-                        <thead>
-                            <tr className="bg-slate-50/50 dark:bg-white/[0.02]">
-                                <th className="px-10 py-6 text-left text-[9px] font-black uppercase tracking-[0.3em] text-slate-400">Node Cluster</th>
-                                <th className="px-10 py-6 text-left text-[9px] font-black uppercase tracking-[0.3em] text-slate-400">Permission Role</th>
-                                <th className="px-10 py-6 text-left text-[9px] font-black uppercase tracking-[0.3em] text-slate-400">Status Node</th>
-                                <th className="px-10 py-6 text-left text-[9px] font-black uppercase tracking-[0.3em] text-slate-400">Last Telemetry</th>
-                                <th className="px-10 py-6 text-right text-[9px] font-black uppercase tracking-[0.3em] text-slate-400">Control Matrix</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-white/5">
-                            {users.map((user) => (
-                                <tr key={user.id} className="group hover:bg-slate-50/50 dark:hover:bg-white/[0.01] transition-colors">
-                                    <td className="px-10 py-8">
-                                        <div className="flex items-center gap-5">
-                                            <div className="w-12 h-12 bg-slate-100 dark:bg-white/5 rounded-2xl flex items-center justify-center text-slate-400 font-black text-xs border border-slate-200 dark:border-white/10 group-hover:bg-red-600 group-hover:text-white transition-all">
-                                                {user.name.substring(0, 2)}
-                                            </div>
-                                            <div>
-                                                <h4 className="text-xs font-black uppercase tracking-tight group-hover:text-red-600 transition-colors">{user.name}</h4>
-                                                <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest mt-1">ID: {user.id} // @{user.username}</p>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td className="px-10 py-8">
-                                        <Badge className={`px-4 py-1.5 rounded-full text-[8px] font-black uppercase tracking-widest border border-white/5 ${
-                                            user.role === 'ADMIN' ? 'bg-indigo-600/10 text-indigo-500' : user.role === 'FACULTY' ? 'bg-amber-500/10 text-amber-500' : 'bg-emerald-500/10 text-emerald-500'
-                                        }`}>
-                                            {user.role}
-                                        </Badge>
-                                    </td>
-                                    <td className="px-10 py-8">
-                                        <div className="flex items-center gap-3">
-                                            <div className={`w-2 h-2 rounded-full ${user.status === 'ACTIVE' ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]' : 'bg-slate-500'}`} />
-                                            <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">{user.status}</span>
-                                        </div>
-                                    </td>
-                                    <td className="px-10 py-8">
-                                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest italic">{user.lastRef}</span>
-                                    </td>
-                                    <td className="px-10 py-8 text-right">
-                                        <div className="flex items-center justify-end gap-3 opacity-20 group-hover:opacity-100 transition-opacity">
-                                            <button className="p-3 bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl text-slate-500 hover:text-red-600 hover:bg-white dark:hover:bg-white/10 transition-all">
-                                                <Edit2 size={16} />
-                                            </button>
-                                            <button className="p-3 bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl text-slate-500 hover:text-red-600 hover:bg-white dark:hover:bg-white/10 transition-all">
-                                                <Mail size={16} />
-                                            </button>
-                                            <button className="p-3 bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl text-slate-500 hover:text-red-600 hover:bg-white dark:hover:bg-white/10 transition-all">
-                                                <Trash2 size={16} />
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            </Card>
+                  </td>
+                  <td className="px-5 py-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        onClick={() => openEdit(u)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-300 hover:border-red-500 hover:text-white"
+                      >
+                        <Edit2 size={12} /> Edit
+                      </button>
+                      <button
+                        onClick={() => openExtendedDetails(u)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-sky-300 hover:border-sky-400 hover:text-white"
+                      >
+                        <FileText size={12} /> Details
+                      </button>
+                      <button
+                        onClick={() => toggleSuspension(u)}
+                        disabled={u.username === currentUser.username}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-[10px] font-black uppercase tracking-wider disabled:opacity-30 disabled:cursor-not-allowed ${
+                          u.suspended
+                            ? 'border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/10'
+                            : 'border-amber-500/30 text-amber-300 hover:bg-amber-500/10'
+                        }`}
+                      >
+                        {u.suspended ? <Unlock size={12} /> : <Lock size={12} />}
+                        {u.suspended ? 'Unsuspend' : 'Suspend'}
+                      </button>
+                      <button
+                        onClick={() => setDeleteTarget(u)}
+                        disabled={u.username === currentUser.username}
+                        title={u.username === currentUser.username ? 'Cannot delete current admin' : 'Delete user'}
+                        className="inline-flex items-center gap-1 rounded-lg border border-red-500/20 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-red-400 hover:bg-red-500/10 disabled:opacity-30 disabled:cursor-not-allowed"
+                      >
+                        <Trash2 size={12} /> Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {loading && <tr><td colSpan="7" className="px-5 py-12 text-center text-sm text-slate-500">Loading users…</td></tr>}
+              {!loading && users.length === 0 && <tr><td colSpan="7" className="px-5 py-12 text-center text-sm text-slate-500">No users found.</td></tr>}
+            </tbody>
+          </table>
         </div>
-      </div>
+      </Card>
+
+      <UserFormModal
+        open={isModalOpen}
+        editingUserId={editingUserId}
+        form={form}
+        packages={packages}
+        selectedPackage={selectedPackage}
+        saving={saving}
+        error={error}
+        onClose={() => setIsModalOpen(false)}
+        onSubmit={submitForm}
+        onUpdateForm={updateForm}
+        onRoleChange={handleRoleChange}
+        onPackageChange={handlePackageChange}
+        onToggleOverrideFlag={toggleOverrideFlag}
+        onChangeOverrideScope={changeOverrideScope}
+      />
+
+      <UserDeleteModal
+        target={deleteTarget}
+        deleting={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+      />
+
+      <ProfileExtendedEditModal
+        open={Boolean(extendedTarget)}
+        userId={extendedTarget?.id}
+        userLabel={extendedTarget?.label || ''}
+        initialDetails={extendedTarget?.details}
+        onClose={() => setExtendedTarget(null)}
+        onSaved={() => {
+          setNotice(`Updated extended profile details for ${extendedTarget?.label || 'user'}.`);
+          setRefreshKey((v) => v + 1);
+        }}
+      />
     </div>
   );
 };
-
-const StatSmall = ({ label, val, color }) => (
-    <Card className="p-6 bg-white dark:bg-[#0a0a0b] border-white/5 flex flex-col gap-2 group hover:border-red-600/30 transition-all">
-        <p className="text-[8px] font-black uppercase tracking-[0.3em] text-slate-400">{label}</p>
-        <h4 className={`text-2xl font-black italic tracking-tighter uppercase ${color}`}>{val}</h4>
-    </Card>
-);
 
 export default AdminUsers;

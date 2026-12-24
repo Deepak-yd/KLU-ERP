@@ -10,7 +10,7 @@ const Login = () => {
         <motion.div 
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="min-h-screen bg-white dark:bg-[#050507] relative overflow-hidden flex items-center justify-center p-6 transition-colors duration-700"
+            className="spatial-scene min-h-screen bg-white dark:bg-[#050507] relative overflow-hidden flex items-center justify-center p-6 transition-colors duration-700"
         >
             {/* Background Canvas Sync */}
             <div className="absolute inset-0 bg-red-600/[0.02] bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10 pointer-events-none" />
@@ -23,7 +23,7 @@ const Login = () => {
                 </div>
                 <div className="flex flex-col">
                     <span className="text-[9px] font-black uppercase tracking-[0.2em] text-slate-800 dark:text-white group-hover:text-white leading-none">System Home</span>
-                    <span className="text-sm font-black uppercase tracking-tight text-red-600 group-hover:text-white italic">Nexus Terminal</span>
+                    <span className="text-sm font-black uppercase tracking-tight text-red-600 group-hover:text-white italic">KLU ERP</span>
                 </div>
             </Link>
 

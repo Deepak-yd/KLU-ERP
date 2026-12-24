@@ -7,6 +7,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class RootController {
     @GetMapping("/")
     public String home() {
-        return "Nexus ERP Spring Boot API is running...";
+        return "KLU ERP Spring Boot API is running...";
     }
 }

@@ -1,0 +1,221 @@
+package com.nexus.backend.services;
+
+import com.nexus.backend.events.DomainEventType;
+import com.nexus.backend.events.EventBusService;
+import com.nexus.backend.model.ErpModule;
+import com.nexus.backend.model.PermissionAction;
+import com.nexus.backend.model.Role;
+import com.nexus.backend.model.User;
+import com.nexus.backend.rbac.PermissionMatrixService;
+import com.nexus.backend.rbac.RequirePermission;
+import com.nexus.backend.repository.UserRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/services")
+@CrossOrigin(origins = "*")
+public class CampusServicesController {
+
+    private final LibraryBookRepository bookRepository;
+    private final HostelGatePassRepository gatePassRepository;
+    private final ProcurementIndentRepository indentRepository;
+    private final MaintenanceTicketRepository ticketRepository;
+    private final UserRepository userRepository;
+    private final PermissionMatrixService permissionService;
+    private final EventBusService eventBusService;
+
+    public CampusServicesController(
+            LibraryBookRepository bookRepository,
+            HostelGatePassRepository gatePassRepository,
+            ProcurementIndentRepository indentRepository,
+            MaintenanceTicketRepository ticketRepository,
+            UserRepository userRepository,
+            PermissionMatrixService permissionService,
+            EventBusService eventBusService
+    ) {
+        this.bookRepository = bookRepository;
+        this.gatePassRepository = gatePassRepository;
+        this.indentRepository = indentRepository;
+        this.ticketRepository = ticketRepository;
+        this.userRepository = userRepository;
+        this.permissionService = permissionService;
+        this.eventBusService = eventBusService;
+    }
+
+    @GetMapping("/library/books")
+    @PreAuthorize("isAuthenticated()")
+    public List<LibraryBook> listBooks() {
+        return bookRepository.findAll();
+    }
+
+    @PostMapping("/library/books")
+    @PreAuthorize("isAuthenticated()")
+    @RequirePermission(module = ErpModule.LIBRARY, action = PermissionAction.CREATE)
+    public LibraryBook addBook(@RequestBody LibraryBook book) {
+        return bookRepository.save(book);
+    }
+
+    @GetMapping("/hostel/residents")
+    @PreAuthorize("isAuthenticated()")
+    @RequirePermission(module = ErpModule.HOSTEL, action = PermissionAction.VIEW)
+    public List<HostelResidentView> listHostelResidents(@AuthenticationPrincipal UserDetails userDetails) {
+        User actor = userRepository.findByUsername(userDetails.getUsername()).orElseThrow();
+        if (actor.getRole() == Role.STUDENT) {
+            return List.of(HostelResidentView.from(actor));
+        }
+        return userRepository.findByRole(Role.STUDENT).stream()
+                .map(HostelResidentView::from)
+                .toList();
+    }
+
+    @GetMapping("/hostel/gate-passes")
+    @PreAuthorize("isAuthenticated()")
+    @RequirePermission(module = ErpModule.HOSTEL, action = PermissionAction.VIEW)
+    public List<HostelGatePass> listGatePasses(@AuthenticationPrincipal UserDetails userDetails) {
+        var user = userRepository.findByUsername(userDetails.getUsername()).orElseThrow();
+        if (user.getRole() == Role.STUDENT) {
+            return gatePassRepository.findByStudentUsernameOrderByOutTimeDesc(user.getUsername());
+        }
+        return gatePassRepository.findAll();
+    }
+
+    @PostMapping("/hostel/gate-passes")
+    @PreAuthorize("isAuthenticated()")
+    @RequirePermission(module = ErpModule.HOSTEL, action = PermissionAction.CREATE)
+    public HostelGatePass requestGatePass(@RequestBody GatePassRequest request, @AuthenticationPrincipal UserDetails userDetails) {
+        return gatePassRepository.save(HostelGatePass.builder()
+                .studentUsername(userDetails.getUsername())
+                .hostelBlock(request.hostelBlock())
+                .roomNo(request.roomNo())
+                .reason(request.reason())
+                .outTime(request.outTime() == null ? LocalDateTime.now().plusHours(1) : request.outTime())
+                .expectedReturn(request.expectedReturn() == null ? LocalDateTime.now().plusDays(1) : request.expectedReturn())
+                .status("REQUESTED")
+                .build());
+    }
+
+    @PostMapping("/hostel/gate-passes/{id}/approve")
+    @PreAuthorize("isAuthenticated()")
+    @RequirePermission(module = ErpModule.HOSTEL, action = PermissionAction.APPROVE)
+    public HostelGatePass approveGatePass(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
+        var actor = userRepository.findByUsername(userDetails.getUsername()).orElseThrow();
+        HostelGatePass pass = gatePassRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Gate pass not found."));
+        pass.setStatus("WARDEN_APPROVED");
+        pass.setWardenApprovedBy(actor.getUsername());
+        pass.setQrCode("GP-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
+        eventBusService.publish(DomainEventType.HOSTEL_GATE_PASS_APPROVED, ErpModule.HOSTEL,
+                "STUDENT,WARDEN", pass.getQrCode(), "{\"student\":\"" + pass.getStudentUsername() + "\"}");
+        return gatePassRepository.save(pass);
+    }
+
+    @PostMapping("/hostel/gate-passes/{id}/reject")
+    @PreAuthorize("isAuthenticated()")
+    @RequirePermission(module = ErpModule.HOSTEL, action = PermissionAction.APPROVE)
+    public HostelGatePass rejectGatePass(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
+        var actor = userRepository.findByUsername(userDetails.getUsername()).orElseThrow();
+        HostelGatePass pass = gatePassRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Gate pass not found."));
+        pass.setStatus("REJECTED");
+        pass.setWardenApprovedBy(actor.getUsername());
+        return gatePassRepository.save(pass);
+    }
+
+    @DeleteMapping("/hostel/gate-passes/{id}")
+    @PreAuthorize("isAuthenticated()")
+    @RequirePermission(module = ErpModule.HOSTEL, action = PermissionAction.DELETE)
+    public void deleteGatePass(@PathVariable Long id) {
+        gatePassRepository.deleteById(id);
+    }
+
+    @GetMapping("/procurement/indents")
+    @PreAuthorize("isAuthenticated()")
+    public List<ProcurementIndent> listIndents() {
+        return indentRepository.findAll();
+    }
+
+    @PostMapping("/procurement/indents")
+    @PreAuthorize("hasAnyRole('ADMIN', 'FACULTY', 'WARDEN')")
+    public ProcurementIndent createIndent(@RequestBody IndentRequest request, @AuthenticationPrincipal UserDetails userDetails) {
+        return indentRepository.save(ProcurementIndent.builder()
+                .requestedBy(userDetails.getUsername())
+                .itemName(request.itemName())
+                .quantity(request.quantity())
+                .estimatedCost(request.estimatedCost())
+                .status("INDENTED")
+                .createdAt(LocalDateTime.now())
+                .build());
+    }
+
+    @PostMapping("/procurement/indents/{id}/issue-po")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ProcurementIndent issuePo(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
+        ProcurementIndent indent = indentRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Indent not found."));
+        indent.setStatus("PO_ISSUED");
+        indent.setPoIssuedBy(userDetails.getUsername());
+        return indentRepository.save(indent);
+    }
+
+    @PostMapping("/procurement/indents/{id}/grn")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ProcurementIndent acceptGrn(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
+        ProcurementIndent indent = indentRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Indent not found."));
+        indent.setStatus("GRN_ACCEPTED");
+        indent.setGrnReceivedBy(userDetails.getUsername());
+        return indentRepository.save(indent);
+    }
+
+    @GetMapping("/maintenance/tickets")
+    @PreAuthorize("isAuthenticated()")
+    public List<MaintenanceTicket> listTickets() {
+        return ticketRepository.findAll();
+    }
+
+    @PostMapping("/maintenance/tickets")
+    @PreAuthorize("isAuthenticated()")
+    public MaintenanceTicket raiseTicket(@RequestBody TicketRequest request, @AuthenticationPrincipal UserDetails userDetails) {
+        return ticketRepository.save(MaintenanceTicket.builder()
+                .raisedBy(userDetails.getUsername())
+                .location(request.location())
+                .issue(request.issue())
+                .priority(request.priority() == null ? "MEDIUM" : request.priority())
+                .status("OPEN")
+                .createdAt(LocalDateTime.now())
+                .build());
+    }
+
+    @PostMapping("/maintenance/tickets/{id}/resolve")
+    @PreAuthorize("isAuthenticated()")
+    public MaintenanceTicket resolveTicket(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
+        User actor = userRepository.findByUsername(userDetails.getUsername()).orElseThrow();
+        if (!permissionService.hasPermission(actor, ErpModule.INFRASTRUCTURE, PermissionAction.APPROVE)
+                && !permissionService.hasPermission(actor, ErpModule.INFRASTRUCTURE, PermissionAction.EDIT)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized to resolve tickets.");
+        }
+        MaintenanceTicket ticket = ticketRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found."));
+        ticket.setStatus("RESOLVED");
+        ticket.setAssignedTo(userDetails.getUsername());
+        return ticketRepository.save(ticket);
+    }
+
+    public record GatePassRequest(String hostelBlock, String roomNo, String reason, LocalDateTime outTime, LocalDateTime expectedReturn) {}
+    public record IndentRequest(String itemName, int quantity, Double estimatedCost) {}
+    public record TicketRequest(String location, String issue, String priority) {}
+    public record HostelResidentView(Long id, String username, String name, String department, String hostelBlock, String roomNumber, String phone, String email) {
+        static HostelResidentView from(User u) {
+            return new HostelResidentView(u.getId(), u.getUsername(), u.getName(), u.getDepartment(), u.getHostelBlock(), u.getRoomNumber(), u.getPhone(), u.getEmail());
+        }
+    }
+}

@@ -1,0 +1,187 @@
+:root {
+  --bg-obsidian: #09090b;
+  --glass-surface: rgba(24, 24, 28, 0.58);
+  --glass-surface-hover: rgba(34, 34, 40, 0.72);
+  --accent-crimson: #f04438;
+  --accent-glow: rgba(240, 68, 56, 0.35);
+}
+
+/* 1. Ambient Liquid Mesh Background */
+.erp-ambient-canvas {
+  position: relative;
+  min-height: 100vh;
+  background-color: var(--bg-obsidian);
+  overflow-x: hidden;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+.erp-ambient-canvas::before,
+.erp-ambient-canvas::after {
+  content: "";
+  position: fixed;
+  width: 520px;
+  height: 520px;
+  border-radius: 50%;
+  filter: blur(130px);
+  pointer-events: none;
+  z-index: 0;
+  animation: liquidFloat 18s ease-in-out infinite alternate;
+}
+
+.erp-ambient-canvas::before {
+  top: -120px;
+  left: 18%;
+  background: radial-gradient(circle, rgba(240, 68, 56, 0.16), transparent 70%);
+}
+
+.erp-ambient-canvas::after {
+  bottom: -140px;
+  right: 10%;
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.12), transparent 70%);
+  animation-delay: -9s;
+}
+
+html[data-theme='light'] .erp-ambient-canvas,
+.erp-ambient-canvas[data-theme='light'] {
+  background-color: #f1f5f9;
+}
+
+html[data-theme='light'] .erp-ambient-canvas::before,
+.erp-ambient-canvas[data-theme='light']::before {
+  background: radial-gradient(circle, rgba(240, 68, 56, 0.10), transparent 70%);
+}
+
+html[data-theme='light'] .erp-ambient-canvas::after,
+.erp-ambient-canvas[data-theme='light']::after {
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.08), transparent 70%);
+}
+
+@keyframes liquidFloat {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  50%  { transform: translate3d(40px, 30px, 0) scale(1.08); }
+  100% { transform: translate3d(-30px, 15px, 0) scale(0.96); }
+}
+
+/* 2. Liquid Glass Panel & Specular Top-Left Rim */
+.liquid-glass-card {
+  position: relative;
+  z-index: 1;
+  background: linear-gradient(
+    145deg,
+    rgba(32, 32, 38, 0.68) 0%,
+    rgba(16, 16, 20, 0.52) 100%
+  );
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 20px 40px -15px rgba(0, 0, 0, 0.7),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.14);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.35s ease,
+              box-shadow 0.35s ease,
+              background 0.25s ease;
+  overflow: hidden;
+}
+
+html[data-theme='light'] .liquid-glass-card,
+[data-theme='light'] .liquid-glass-card {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(248, 250, 252, 0.84) 100%
+  );
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  box-shadow:
+    0 16px 36px -14px rgba(15, 23, 42, 0.12),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.95);
+  color: #0f172a;
+}
+
+/* 3. Interactive Cursor Spotlight Overlay */
+.liquid-glass-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    360px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+    rgba(255, 255, 255, 0.07),
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+
+html[data-theme='light'] .liquid-glass-card::before,
+[data-theme='light'] .liquid-glass-card::before {
+  background: radial-gradient(
+    360px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+    rgba(240, 68, 56, 0.05),
+    transparent 65%
+  );
+}
+
+.liquid-glass-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(240, 68, 56, 0.32);
+  box-shadow:
+    0 24px 48px -12px rgba(0, 0, 0, 0.8),
+    0 0 24px -6px var(--accent-glow),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.22);
+}
+
+html[data-theme='light'] .liquid-glass-card:hover,
+[data-theme='light'] .liquid-glass-card:hover {
+  border-color: rgba(240, 68, 56, 0.35);
+  box-shadow:
+    0 20px 44px -12px rgba(15, 23, 42, 0.16),
+    0 0 22px -6px rgba(240, 68, 56, 0.18),
+    inset 0 1px 0 0 rgba(255, 255, 255, 1);
+}
+
+.liquid-glass-card:hover::before {
+  opacity: 1;
+}
+
+/* 4. Active Liquid Crimson Pill */
+.liquid-crimson-pill {
+  background: linear-gradient(135deg, #ff5548 0%, #d92d20 100%);
+  box-shadow:
+    0 8px 20px -4px rgba(240, 68, 56, 0.55),
+    inset 0 1px 1px rgba(255, 255, 255, 0.35);
+  color: #ffffff !important;
+}
+
+/* 5. Liquid Skeleton Shimmer */
+.liquid-shimmer {
+  display: inline-block;
+  height: 22px;
+  width: 72px;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.04) 25%,
+    rgba(255, 255, 255, 0.14) 50%,
+    rgba(255, 255, 255, 0.04) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmerSweep 1.6s infinite linear;
+}
+
+html[data-theme='light'] .liquid-shimmer,
+[data-theme='light'] .liquid-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(15, 23, 42, 0.06) 25%,
+    rgba(15, 23, 42, 0.15) 50%,
+    rgba(15, 23, 42, 0.06) 75%
+  );
+  background-size: 200% 100%;
+}
+
+@keyframes shimmerSweep {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}

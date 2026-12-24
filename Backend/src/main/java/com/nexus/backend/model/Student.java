@@ -17,6 +17,18 @@ public class Student {
     @Column(nullable = false)
     private String name;
 
+    @Column(name = "institutional_id", nullable = false, unique = true, length = 64)
+    private String institutionalId;
+
+    @Column(name = "application_number", length = 32)
+    private String applicationNumber;
+
+    @Column(name = "token_number", unique = true, length = 32)
+    private String tokenNumber;
+
+    @Column(nullable = false)
+    private Integer admissionYear;
+
     private String branch;
 
     @OneToOne

@@ -8,15 +8,21 @@ dist-ssr/
 *.local
 .vercel
 .output/
+.tsupgrader/
+**/target/
 
-# Environment variables
+# Environment variables & local secrets
 .env*
 !.env.example
 
-# Backend build output
-Backend/target/
+# Admissions / personal datasets & uploaded files
+Token_Numbers_Registrations.xlsx
+uploads/
+Backend/uploads/
 
-# Logs
+# Python virtual environments & logs
+.venv/
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -25,6 +31,7 @@ pnpm-debug.log*
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
+Backend/.vscode/*
 .idea/
 *.suo
 *.ntvs*

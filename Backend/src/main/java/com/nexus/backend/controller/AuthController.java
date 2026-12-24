@@ -1,19 +1,23 @@
 package com.nexus.backend.controller;
 
 import com.nexus.backend.dto.*;
-import com.nexus.backend.model.*;
+import com.nexus.backend.model.User;
+import com.nexus.backend.rbac.DepartmentScopeGuard;
+import com.nexus.backend.repository.DutyTagAssignmentRepository;
 import com.nexus.backend.repository.UserRepository;
 import com.nexus.backend.security.JwtUtils;
+import com.nexus.backend.service.PasswordResetService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 @CrossOrigin(origins = "*", maxAge = 3600)
 @RestController
@@ -27,49 +31,73 @@ public class AuthController {
     UserRepository userRepository;
 
     @Autowired
-    PasswordEncoder encoder;
+    JwtUtils jwtUtils;
 
     @Autowired
-    JwtUtils jwtUtils;
+    PasswordResetService passwordResetService;
+
+    @Autowired
+    DepartmentScopeGuard departmentScopeGuard;
+
+    @Autowired
+    DutyTagAssignmentRepository dutyTagRepository;
+
+    @PostMapping("/password-reset/request")
+    public ResponseEntity<?> requestPasswordReset(@RequestBody PasswordResetRequest request) {
+        try {
+            passwordResetService.requestReset(request.getAccountIdentifier());
+        } catch (PasswordResetService.PasswordResetDeliveryException exception) {
+            log.error("Password reset email delivery failed.", exception.getCause());
+        }
+        return ResponseEntity.ok(Map.of(
+                "message", "If a student account matches, a reset link will be sent to its registered email address."
+        ));
+    }
+
+    @PostMapping("/password-reset/confirm")
+    public ResponseEntity<?> confirmPasswordReset(@RequestBody PasswordResetConfirmRequest request) {
+        passwordResetService.resetPassword(request.getToken(), request.getNewPassword());
+        return ResponseEntity.ok(Map.of("message", "Password reset successfully."));
+    }
 
     @PostMapping("/login")
     public ResponseEntity<?> authenticateUser(@RequestBody LoginRequest loginRequest) {
-        log.info("Attempting login for user: {}", loginRequest.getUsername());
+        if (loginRequest == null || loginRequest.getUsername() == null || loginRequest.getPassword() == null) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Username and password are required."));
+        }
+        String username = loginRequest.getUsername().trim();
+        log.info("Attempting login for user: {}", username);
         try {
-            Authentication authentication = authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(loginRequest.getUsername(), loginRequest.getPassword()));
+            User existing = userRepository.findByUsername(username).orElse(null);
+            if (existing != null && !existing.isActive()) {
+                return ResponseEntity.status(403).body(Map.of("message", "This account has been deactivated by the administrator."));
+            }
 
-        SecurityContextHolder.getContext().setAuthentication(authentication);
-        String jwt = jwtUtils.generateTokenFromUsername(loginRequest.getUsername());
-        
-            User user = userRepository.findByUsername(loginRequest.getUsername())
-                    .orElseThrow(() -> new RuntimeException("Error: User not found."));
-            log.info("Login successful for user: {}", loginRequest.getUsername());
-            return ResponseEntity.ok(new JwtResponse(jwt, user));
+            Authentication authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(username, loginRequest.getPassword()));
+            SecurityContextHolder.getContext().setAuthentication(authentication);
+
+            User user = userRepository.findByUsername(username)
+                    .orElseThrow(() -> new RuntimeException("User not found."));
+            LocalDate today = LocalDate.now();
+            List<String> dutyTags = user.getId() == null ? List.of()
+                    : dutyTagRepository.findByUserIdAndActiveTrue(user.getId()).stream()
+                            .filter(t -> t.isCurrentlyActive(today))
+                            .map(t -> t.getTagType().name())
+                            .toList();
+            String jwt = jwtUtils.generateTokenForUser(user, departmentScopeGuard.resolveDataScope(user), dutyTags);
+            log.info("Login successful for user: {} (role: {})", username, user.getRole());
+            return ResponseEntity.ok(new JwtResponse(jwt, JwtResponse.AuthenticatedUser.from(user)));
         } catch (Exception e) {
-            log.error("Login failed for user: {}. Error: {}", loginRequest.getUsername(), e.getMessage());
+            log.error("Login failed for user: {}. Error: {}", username, e.getMessage());
             return ResponseEntity.status(401).body(Map.of("message", "Invalid credentials. Please check your username and password."));
         }
     }
 
     @PostMapping("/register")
-    public ResponseEntity<?> registerUser(@RequestBody RegisterRequest signUpRequest) {
-        if (userRepository.findByUsername(signUpRequest.getUsername()).isPresent()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Username is already taken!"));
-        }
-
-        User user = User.builder()
-                .username(signUpRequest.getUsername())
-                .password(encoder.encode(signUpRequest.getPassword()))
-                .role(signUpRequest.getRole() != null ? signUpRequest.getRole() : Role.STUDENT)
-                .email(signUpRequest.getEmail())
-                .name(signUpRequest.getName())
-                .build();
-
-        User savedUser = userRepository.save(Objects.requireNonNull(user));
-        
-        String jwt = jwtUtils.generateTokenFromUsername(savedUser.getUsername());
-        return ResponseEntity.ok(new JwtResponse(jwt, savedUser));
+    public ResponseEntity<?> registerUser() {
+        return ResponseEntity.status(403).body(Map.of(
+                "message", "Public registration is disabled. Please contact the administrator to create an account."
+        ));
     }
 }
-

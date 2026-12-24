@@ -1,171 +1,213 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  User, Shield, Mail, Key, Phone, 
-  MapPin, Globe, Fingerprint, Camera, 
-  Settings, LogOut, Award, Briefcase,
-  ExternalLink, CheckCircle2, AlertTriangle
-} from 'lucide-react';
-import Card from '../components/ui/Card.jsx';
-import Badge from '../components/ui/Badge.jsx';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Edit2, Lock, RefreshCw } from 'lucide-react';
+import PageHeader from '../components/ui/PageHeader.jsx';
+import ProfileHeroBanner from '../components/profile/ProfileHeroBanner.jsx';
+import ProfileMetricsGrid from '../components/profile/ProfileMetricsGrid.jsx';
+import ProfileOverviewTabs from '../components/profile/ProfileOverviewTabs.jsx';
+import ProfilePersonalSection from '../components/profile/ProfilePersonalSection.jsx';
+import ProfileAddressSection from '../components/profile/ProfileAddressSection.jsx';
+import ProfileContactSection from '../components/profile/ProfileContactSection.jsx';
+import ProfileIdentitySection from '../components/profile/ProfileIdentitySection.jsx';
+import ProfileDependentsSection from '../components/profile/ProfileDependentsSection.jsx';
+import ProfileQualificationSection from '../components/profile/ProfileQualificationSection.jsx';
+import ProfileDisciplineSection from '../components/profile/ProfileDisciplineSection.jsx';
+import ProfileHallSection from '../components/profile/ProfileHallSection.jsx';
+import ProfilePackageAccessSection from '../components/profile/ProfilePackageAccessSection.jsx';
+import ProfileSecuritySection from '../components/profile/ProfileSecuritySection.jsx';
+import ProfileExtendedEditModal from '../components/profile/ProfileExtendedEditModal.jsx';
+import { useRbac } from '../context/RbacContext.jsx';
+import { apiFetch } from '../utils/api.js';
+import { resolveModuleDestination } from '../utils/moduleRoutes.js';
+
+const VALID_TABS = new Set([
+  'personal',
+  'address',
+  'contact',
+  'identity',
+  'dependents',
+  'qualification',
+  'discipline',
+  'hall',
+  'package',
+  'security',
+]);
 
 const Profile = () => {
-  const [user, setUser] = useState(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { rbac, can, isAdmin, refreshRbac } = useRbac();
+  const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
-  useEffect(() => {
-    const userData = JSON.parse(localStorage.getItem('user'));
-    setUser(userData);
-    setLoading(false);
+  const tabParam = (searchParams.get('tab') || '').toLowerCase();
+  const activeTab = VALID_TABS.has(tabParam)
+    ? tabParam
+    : (tabParam === 'overview' ? 'personal' : 'personal');
+
+  const selectTab = (nextTab) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', nextTab);
+    setSearchParams(next, { replace: true });
+  };
+
+  const loadProfile = useCallback(async ({ manual = false } = {}) => {
+    if (manual) setRefreshing(true);
+    try {
+      const data = await apiFetch('/api/profile/me');
+      setProfile(data);
+      setError('');
+    } catch (requestError) {
+      setError(requestError.message || 'Unable to load your profile.');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   }, []);
 
-  if (loading || !user) return (
-    <div className="flex items-center justify-center min-h-[60vh]">
-      <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-red-600"></div>
-    </div>
-  );
+  useEffect(() => {
+    loadProfile();
+    const timer = window.setInterval(() => loadProfile(), 15000);
+    return () => window.clearInterval(timer);
+  }, [loadProfile]);
+
+  const role = profile?.role || rbac?.role;
+  const canManageUsers = Boolean(isAdmin || can({ module: 'USER_CONFIG', action: 'EDIT' }));
+  const hasHostelAccess = Boolean(can({ module: 'HOSTEL', action: 'VIEW' }));
+  const canViewExams = Boolean(can({ module: 'EXAMINATION', action: 'VIEW' }));
+  const hostelPath = hasHostelAccess
+    ? resolveModuleDestination('HOSTEL', { role, permissions: rbac?.permissions }).path
+    : null;
+  const moduleCount = rbac?.allowedModules?.length || 0;
+  const passCount = profile?.recentGatePasses?.length || 0;
+  const disciplineCount = profile?.disciplineIssues?.length || 0;
+
+  const editButton = isAdmin ? (
+    <button
+      type="button"
+      onClick={() => setIsEditModalOpen(true)}
+      className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-red-300 hover:bg-red-600 hover:text-white transition-colors"
+    >
+      <Edit2 size={11} aria-hidden="true" /> Edit Details
+    </button>
+  ) : null;
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-1000 pb-20">
-      {/* 🧬 Identity Header */}
-      <div className="relative group">
-         <div className="absolute inset-0 bg-gradient-to-r from-red-600/10 to-transparent rounded-[2.5rem] -z-10 blur-xl opacity-0 group-hover:opacity-100 transition-opacity duration-1000" />
-         <div className="flex flex-col md:flex-row items-center gap-10 bg-white/5 backdrop-blur-xl border border-white/10 rounded-[2.5rem] p-10 glossy-panel">
-            <div className="relative">
-                <div className="w-32 h-32 md:w-44 md:h-44 bg-gradient-to-br from-red-600 to-red-800 rounded-3xl shadow-2xl border-4 border-white/10 flex items-center justify-center text-white text-5xl font-black group-hover:scale-105 transition-transform duration-500 overflow-hidden">
-                   {user.username.substring(0, 2).toUpperCase()}
-                   <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                      <Camera size={32} />
-                   </div>
-                </div>
-                <div className="absolute -bottom-4 -right-4 w-12 h-12 bg-white/10 backdrop-blur-md rounded-2xl border border-white/20 flex items-center justify-center text-emerald-500 shadow-xl">
-                   <Shield size={20} />
-                </div>
-            </div>
-            
-            <div className="text-center md:text-left space-y-4">
-                <div className="space-y-1">
-                    <Badge className="bg-red-600/10 text-red-600 border-none px-4 py-1.5 text-[10px] font-black uppercase tracking-[0.3em] mb-2">
-                        {user.role} CORE ACCESS
-                    </Badge>
-                    <h1 className="text-4xl md:text-6xl font-black italic tracking-tighter uppercase leading-none text-white transition-all">
-                        {user.username}<span className="text-red-600 opacity-60">.SYS</span>
-                    </h1>
-                </div>
-                <p className="text-slate-400 font-bold uppercase tracking-widest text-[10px] flex items-center justify-center md:justify-start gap-4 italic opacity-80">
-                   <span className="flex items-center gap-2 text-emerald-500"><CheckCircle2 size={12} /> IDENTITY_VERIFIED</span>
-                   <span className="w-1 h-1 bg-white/20 rounded-full" />
-                   <span>NODE_ID: 0x82A_{user.role}_ALPHA</span>
-                </p>
-                <div className="flex flex-wrap gap-3 justify-center md:justify-start pt-2">
-                   <button className="px-6 py-3 bg-red-600 hover:bg-red-700 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 shadow-lg shadow-red-600/20">
-                      <Settings size={14} /> Configure Node
-                   </button>
-                   <button className="px-6 py-3 bg-white/5 hover:bg-white/10 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border border-white/10 flex items-center gap-2">
-                      <ExternalLink size={14} /> Export Logs
-                   </button>
-                </div>
-            </div>
-         </div>
-      </div>
+    <div className="space-y-6 pb-12">
+      <PageHeader
+        eyebrow="KLU ERP Account"
+        title="Unified Hall &"
+        accent="Profile."
+        subtitle="Personal, address, contact, identity, dependents, qualification, discipline, hall, package & security records."
+        actions={
+          <button
+            type="button"
+            onClick={() => loadProfile({ manual: true })}
+            disabled={refreshing}
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-3.5 py-2 text-xs font-black uppercase tracking-wider text-slate-200 transition-colors disabled:opacity-50"
+          >
+            <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} aria-hidden="true" />
+            <span>{refreshing ? 'Syncing...' : 'Refresh'}</span>
+          </button>
+        }
+      />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-         {/* 📊 Biometric Data Cluster */}
-         <div className="lg:col-span-8 space-y-8">
-            <Card className="bg-white/5 border-white/10 p-10 overflow-hidden relative group">
-                <div className="absolute top-0 right-0 p-8 opacity-5">
-                   <Fingerprint size={120} className="text-white" />
-                </div>
-                <div className="relative z-10 space-y-10">
-                    <h3 className="text-sm font-black uppercase tracking-[0.3em] flex items-center gap-3 italic">
-                       <User size={18} className="text-red-600" /> Identity Record Matrix
-                    </h3>
-                    
-                    <div className="grid md:grid-cols-2 gap-x-12 gap-y-10">
-                        {[
-                           { icon: Mail, label: 'Primary Nexus', value: `${user.username.toLowerCase()}@nexus.erp` },
-                           { icon: Briefcase, label: 'Instructional Unit', value: 'Dept. of Advanced Computing' },
-                           { icon: Phone, label: 'Secure Line', value: '+91 98765 43210' },
-                           { icon: MapPin, label: 'Resident Node', value: 'Sector 7, Block-A, Hub-12' },
-                           { icon:Globe, label: 'Region Sync', value: 'Asia/Kolkata (IST)' },
-                           { icon: Award, label: 'Security Level', value: 'Level 4 // Administrator' }
-                        ].map((item, i) => (
-                           <div key={i} className="space-y-2 group/item">
-                              <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-2 opacity-60">
-                                 <item.icon size={12} /> {item.label}
-                              </p>
-                              <p className="text-sm font-bold text-white uppercase tracking-tight group-hover/item:text-red-500 transition-colors">{item.value}</p>
-                           </div>
-                        ))}
-                    </div>
-                </div>
-            </Card>
+      {profile?.suspended && (
+        <div role="alert" className="rounded-2xl border border-red-500/40 bg-red-600/15 p-4 flex items-start gap-3">
+          <Lock size={18} className="mt-0.5 flex-shrink-0 text-red-400" aria-hidden="true" />
+          <div className="text-xs space-y-1">
+            <p className="font-black uppercase tracking-wider text-red-300">
+              Account Suspended — ERP Locked to View-Only Details
+            </p>
+            <p className="text-slate-200">
+              {profile.suspensionReason || 'Administrative suspension applied.'} Check the Discipline Issues tab for full details.
+            </p>
+          </div>
+        </div>
+      )}
 
-            <div className="grid md:grid-cols-2 gap-8">
-               <Card className="bg-white/5 border-white/10 p-8 space-y-6">
-                  <h4 className="text-[10px] font-black uppercase tracking-[0.4em] text-red-600 flex items-center gap-2">
-                     <Key size={14} /> Security Protocol
-                  </h4>
-                  <div className="space-y-4 pt-2">
-                     <div className="flex justify-between items-center p-4 bg-white/5 rounded-2xl border border-white/5 group hover:border-red-600/30 transition-all cursor-pointer">
-                        <span className="text-[10px] font-black text-white uppercase tracking-widest">Password Matrix</span>
-                        <Badge className="bg-emerald-500/10 text-emerald-500 border-none text-[8px]">Updated 12d ago</Badge>
-                     </div>
-                     <div className="flex justify-between items-center p-4 bg-white/5 rounded-2xl border border-white/5 group hover:border-red-600/30 transition-all cursor-pointer">
-                        <span className="text-[10px] font-black text-white uppercase tracking-widest">Two-Factor Sync</span>
-                        <Badge className="bg-emerald-500/10 text-emerald-500 border-none text-[8px]">Active</Badge>
-                     </div>
-                  </div>
-               </Card>
+      {error && (
+        <div role="alert" className="rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm font-medium text-red-300">
+          {error}
+        </div>
+      )}
 
-               <Card className="bg-[#0a0a0b] border-white/10 p-8 space-y-6 relative overflow-hidden">
-                  <div className="absolute top-0 right-0 w-32 h-32 bg-red-600/5 rounded-full blur-3xl" />
-                  <h4 className="text-[10px] font-black uppercase tracking-[0.4em] text-amber-500 flex items-center gap-2">
-                     <AlertTriangle size={14} /> Critical Systems
-                  </h4>
-                  <p className="text-[10px] font-bold text-slate-500 leading-relaxed pt-2"> Warning: Modifying root identity parameters may result in temporary node lockout. Contact the system administrator for hardware-level changes.</p>
-                  <button className="w-full py-4 rounded-xl bg-amber-500/10 text-amber-500 border border-amber-500/20 text-[10px] font-black uppercase tracking-widest hover:bg-amber-500 hover:text-white transition-all">
-                     System Validation
-                  </button>
-               </Card>
-            </div>
-         </div>
+      {loading && !profile ? (
+        <div className="space-y-6 animate-pulse" aria-busy="true" aria-label="Loading profile">
+          <div className="h-44 rounded-3xl border border-white/10 bg-white/[0.04]" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="h-28 rounded-2xl border border-white/10 bg-white/[0.04]" />
+            <div className="h-28 rounded-2xl border border-white/10 bg-white/[0.04]" />
+            <div className="h-28 rounded-2xl border border-white/10 bg-white/[0.04]" />
+            <div className="h-28 rounded-2xl border border-white/10 bg-white/[0.04]" />
+          </div>
+          <div className="h-64 rounded-2xl border border-white/10 bg-white/[0.04]" />
+        </div>
+      ) : profile ? (
+        <>
+          <ProfileHeroBanner
+            profile={profile}
+            canManageUsers={canManageUsers}
+            hostelPath={hostelPath}
+            onSelectSecurityTab={() => selectTab('security')}
+          />
 
-         {/* 🔐 Sidebar Security Feed */}
-         <div className="lg:col-span-4 space-y-8">
-            <Card className="bg-[#0a0a0b] text-white p-8 border-white/10 relative group h-full">
-               <h3 className="text-xs font-black uppercase tracking-widest flex items-center gap-3 italic text-red-600 mb-10">
-                  <Shield size={16} /> Device Authentication Ledger
-               </h3>
-               
-               <div className="space-y-8">
-                  {[
-                     { device: 'MacBook Pro - Node 99', loc: 'Mumbai, IN', time: 'ACTIVE_NOW', browser: 'Chrome 122' },
-                     { device: 'iPhone 15 Pro - Node 12', loc: 'Delhi, IN', time: '2h ago', browser: 'Safari Mobile' },
-                     { device: 'Linux System - Arch_0x', loc: 'Chennai, IN', time: 'Yesterday', browser: 'Firefox Quantum' }
-                  ].map((d, i) => (
-                     <div key={i} className="space-y-3 relative">
-                        <div className="flex justify-between items-start">
-                           <div>
-                              <p className="text-[11px] font-black uppercase tracking-tight text-white mb-1">{d.device}</p>
-                              <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">{d.loc} • {d.browser}</p>
-                           </div>
-                           <span className={`text-[8px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${i === 0 ? 'bg-emerald-500/10 text-emerald-500' : 'bg-white/5 text-slate-500'}`}>
-                              {d.time}
-                           </span>
-                        </div>
-                        {i < 2 && <div className="absolute -bottom-4 inset-x-0 h-px bg-white/5" />}
-                     </div>
-                  ))}
-               </div>
+          <ProfileMetricsGrid profile={profile} moduleCount={moduleCount} />
 
-               <div className="mt-12 pt-8 border-t border-white/5">
-                  <button className="w-full bg-red-600/10 hover:bg-red-600 text-red-600 hover:text-white py-4 rounded-2xl flex items-center justify-center gap-3 text-[10px] font-black uppercase tracking-widest transition-all">
-                     <LogOut size={16} /> Revoke All Active Sessions
-                  </button>
-               </div>
-            </Card>
-         </div>
-      </div>
+          <ProfileOverviewTabs
+            activeTab={activeTab}
+            onChangeTab={selectTab}
+            disciplineCount={disciplineCount}
+            isSuspended={Boolean(profile.suspended)}
+            passCount={passCount}
+            moduleCount={moduleCount}
+          />
+
+          {activeTab === 'personal' && <ProfilePersonalSection profile={profile} editAction={editButton} />}
+          {activeTab === 'address' && <ProfileAddressSection profile={profile} editAction={editButton} />}
+          {activeTab === 'contact' && <ProfileContactSection profile={profile} editAction={editButton} />}
+          {activeTab === 'identity' && <ProfileIdentitySection profile={profile} editAction={editButton} />}
+          {activeTab === 'dependents' && <ProfileDependentsSection profile={profile} editAction={editButton} />}
+          {activeTab === 'qualification' && <ProfileQualificationSection profile={profile} editAction={editButton} />}
+          {activeTab === 'discipline' && (
+            <ProfileDisciplineSection
+              profile={profile}
+              isAdmin={Boolean(isAdmin)}
+              onRefreshProfile={async () => {
+                await Promise.all([loadProfile({ manual: true }), refreshRbac()]);
+              }}
+            />
+          )}
+          {activeTab === 'hall' && (
+            <ProfileHallSection
+              profile={profile}
+              hostelPath={hostelPath}
+              canViewExams={canViewExams}
+            />
+          )}
+          {activeTab === 'package' && (
+            <ProfilePackageAccessSection
+              profile={profile}
+              rbac={rbac}
+              isAdmin={Boolean(isAdmin)}
+            />
+          )}
+          {activeTab === 'security' && <ProfileSecuritySection profile={profile} />}
+
+          {isAdmin && (
+            <ProfileExtendedEditModal
+              open={isEditModalOpen}
+              userId={profile.id}
+              userLabel={`${profile.name || profile.username} (${profile.username})`}
+              initialDetails={profile.details}
+              onClose={() => setIsEditModalOpen(false)}
+              onSaved={() => loadProfile({ manual: true })}
+            />
+          )}
+        </>
+      ) : null}
     </div>
   );
 };

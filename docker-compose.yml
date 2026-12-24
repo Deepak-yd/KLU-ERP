@@ -1,0 +1,210 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: nexus-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: nexus_erp
+    ports:
+      - "3306:3306"
+    volumes:
+      - nexus_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$${MYSQL_ROOT_PASSWORD:-root} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  eureka-server:
+    build:
+      context: ./eureka-server
+    container_name: nexus-eureka-server
+    ports:
+      - "8761:8761"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8761/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  auth-rbac-service:
+    build:
+      context: ./Backend
+    container_name: nexus-auth-rbac-service
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_PROFILES_ACTIVE: auth-rbac
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/nexus_erp?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:-nexus-erp-dev-default-jwt-secret-key-2026-32b}
+      EUREKA_ENABLED: "true"
+      EUREKA_URI: http://eureka-server:8761/eureka/
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8081/actuator/health | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 35s
+
+  academic-exam-service:
+    build:
+      context: ./Backend
+    container_name: nexus-academic-exam-service
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_PROFILES_ACTIVE: academic-exam
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/nexus_erp?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:-nexus-erp-dev-default-jwt-secret-key-2026-32b}
+      EUREKA_ENABLED: "true"
+      EUREKA_URI: http://eureka-server:8761/eureka/
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8082/actuator/health | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 35s
+
+  finance-hr-service:
+    build:
+      context: ./Backend
+    container_name: nexus-finance-hr-service
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_PROFILES_ACTIVE: finance-hr
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/nexus_erp?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:-nexus-erp-dev-default-jwt-secret-key-2026-32b}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-rzp_test_NexusErp2026}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-nexus_razorpay_test_secret_key_2026}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-nexus_webhook_secret_2026}
+      EUREKA_ENABLED: "true"
+      EUREKA_URI: http://eureka-server:8761/eureka/
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8083/actuator/health | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 35s
+
+  campus-klerp-service:
+    build:
+      context: ./Backend
+    container_name: nexus-campus-klerp-service
+    ports:
+      - "8084:8084"
+    environment:
+      SPRING_PROFILES_ACTIVE: campus-klerp
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/nexus_erp?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:-nexus-erp-dev-default-jwt-secret-key-2026-32b}
+      EUREKA_ENABLED: "true"
+      EUREKA_URI: http://eureka-server:8761/eureka/
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8084/actuator/health | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 35s
+
+  workflow-outbox-service:
+    build:
+      context: ./Backend
+    container_name: nexus-workflow-outbox-service
+    ports:
+      - "8085:8085"
+    environment:
+      SPRING_PROFILES_ACTIVE: workflow-outbox
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/nexus_erp?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:-nexus-erp-dev-default-jwt-secret-key-2026-32b}
+      EUREKA_ENABLED: "true"
+      EUREKA_URI: http://eureka-server:8761/eureka/
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8085/actuator/health | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 35s
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+    container_name: nexus-api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      EUREKA_URI: http://eureka-server:8761/eureka/
+      APP_JWT_SECRET: ${APP_JWT_SECRET:-nexus-erp-dev-default-jwt-secret-key-2026-32b}
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      auth-rbac-service:
+        condition: service_healthy
+      academic-exam-service:
+        condition: service_healthy
+      finance-hr-service:
+        condition: service_healthy
+      campus-klerp-service:
+        condition: service_healthy
+      workflow-outbox-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 25s
+
+  frontend:
+    build:
+      context: ./Frontend
+    container_name: nexus-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:80/ > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  nexus_mysql_data:

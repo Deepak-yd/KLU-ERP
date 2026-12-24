@@ -18,4 +18,30 @@ public class AuditLog {
     private String event;
     private LocalDateTime timestamp;
     private String severity; // INFO, WARNING, CRITICAL
+
+    @Column(name = "actor_username")
+    private String actorUsername;
+
+    @Column(name = "actor_role")
+    private String actorRole;
+
+    @Enumerated(EnumType.STRING)
+    private ErpModule module;
+
+    @Column(name = "entity_type")
+    private String entityType;
+
+    @Column(name = "entity_id")
+    private String entityId;
+
+    private String action;
+
+    @Column(length = 1000)
+    private String reason;
+
+    @Column(name = "before_state", columnDefinition = "TEXT")
+    private String beforeState;
+
+    @Column(name = "after_state", columnDefinition = "TEXT")
+    private String afterState;
 }

@@ -26,4 +26,14 @@ public class Mark {
     @ManyToOne
     @JoinColumn(name = "subjectId")
     private Subject subject;
+
+    @Builder.Default
+    @Column(name = "approval_status")
+    private String approvalStatus = "DRAFT"; // DRAFT, VERIFIED, PUBLISHED
+
+    @Column(name = "entered_by")
+    private String enteredBy;
+
+    @Column(name = "verified_by")
+    private String verifiedBy;
 }

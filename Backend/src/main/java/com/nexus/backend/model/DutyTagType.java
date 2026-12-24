@@ -1,0 +1,13 @@
+package com.nexus.backend.model;
+
+public enum DutyTagType {
+    MENTOR,
+    CLASS_COORDINATOR,
+    PAPER_SETTER,
+    EVALUATOR,
+    INVIGILATOR,
+    COMMITTEE_MEMBER,
+    PURCHASE_COMMITTEE_MEMBER,
+    WARDEN_IN_CHARGE,
+    INTERNAL_AUDITOR
+}

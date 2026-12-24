@@ -1,12 +1,15 @@
 import React from 'react';
 import { twMerge } from 'tailwind-merge';
 
-const Card = ({ children, className }) => {
+const Card = ({ children, className, ...props }) => {
   return (
-    <div className={twMerge(
-      "overflow-hidden rounded-xl border bg-card text-card-foreground shadow",
-      className
-    )}>
+    <div
+      {...props}
+      className={twMerge(
+        "liquid-glass-card spatial-surface group/card overflow-hidden rounded-2xl border border-white/10 transition-[box-shadow,border-color,transform] duration-300",
+        className
+      )}
+    >
       {children}
     </div>
   );

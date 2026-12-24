@@ -1,7 +1,16 @@
 package com.nexus.backend.model;
 
 public enum Role {
+    ADMIN,
     STUDENT,
     FACULTY,
-    ADMIN
+    WARDEN;
+
+    public boolean isAdmin() {
+        return this == ADMIN;
+    }
+
+    public boolean isSystemAdmin() {
+        return this == ADMIN;
+    }
 }

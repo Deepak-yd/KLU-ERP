@@ -1,0 +1,138 @@
+package com.nexus.backend.dto;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+public record ProfileResponse(
+        Long id,
+        String username,
+        String name,
+        String email,
+        String phone,
+        String role,
+        boolean active,
+        boolean mfaEnabled,
+        boolean suspended,
+        String suspensionReason,
+        LocalDateTime suspendedAt,
+        LocalDateTime suspendedUntil,
+        String suspendedBy,
+        String institutionalId,
+        String department,
+        Integer admissionYear,
+        String hostelBlock,
+        String roomNumber,
+        Long packageId,
+        String packageCode,
+        String packageName,
+        String packageDescription,
+        boolean hasCustomOverrides,
+        String dataScope,
+        String applicationNumber,
+        String tokenNumber,
+        String courseName,
+        Double cgpa,
+        Double feeDue,
+        Integer attendancePercentage,
+        Integer completionPercentage,
+        Integer activeCoursesCount,
+        Boolean hallTicketEligible,
+        List<String> hallTicketBlockers,
+        Double feedbackScore,
+        Integer authoredModules,
+        Integer researchCitations,
+        String industrySyncPct,
+        Long managedResidentsCount,
+        Long pendingHostelPassesCount,
+        Long totalUsersCount,
+        Long totalPackagesCount,
+        Long totalCoursesCount,
+        List<GatePassSummary> recentGatePasses,
+        ExtendedProfileDto details,
+        List<DisciplineIssueView> disciplineIssues
+) {
+    public record GatePassSummary(
+            Long id,
+            String studentUsername,
+            String hostelBlock,
+            String roomNo,
+            String reason,
+            LocalDateTime outTime,
+            LocalDateTime expectedReturn,
+            String status,
+            String wardenApprovedBy,
+            String qrCode
+    ) {}
+
+    public record ExtendedProfileDto(
+            String gender,
+            String dateOfBirth,
+            String bloodGroup,
+            String nationality,
+            String motherTongue,
+            String category,
+            String currentAddress,
+            String permanentAddress,
+            String city,
+            String state,
+            String postalCode,
+            String country,
+            String alternatePhone,
+            String personalEmail,
+            String emergencyContactName,
+            String emergencyContactPhone,
+            String emergencyContactRelation,
+            String nationalIdNumber,
+            String panNumber,
+            String passportNumber,
+            String abcId,
+            String fatherName,
+            String fatherPhone,
+            String fatherOccupation,
+            String motherName,
+            String motherPhone,
+            String guardianName,
+            String guardianPhone,
+            String tenthSchool,
+            String tenthBoard,
+            String tenthYear,
+            String tenthScore,
+            String twelfthCollege,
+            String twelfthBoard,
+            String twelfthYear,
+            String twelfthScore,
+            String highestDegree,
+            String specialization,
+            String previousInstitution
+    ) {
+        public static ExtendedProfileDto empty() {
+            return new ExtendedProfileDto(
+                    null, null, null, null, null, null,
+                    null, null, null, null, null, null,
+                    null, null, null, null, null,
+                    null, null, null, null,
+                    null, null, null, null, null, null, null,
+                    null, null, null, null, null, null, null, null, null, null, null
+            );
+        }
+    }
+
+    public record DisciplineIssueView(
+            Long id,
+            Long userId,
+            String username,
+            String userName,
+            String userRole,
+            String title,
+            String category,
+            String severity,
+            String description,
+            String actionTaken,
+            boolean triggersSuspension,
+            LocalDateTime suspendedUntil,
+            String status,
+            String issuedBy,
+            LocalDateTime createdAt,
+            LocalDateTime resolvedAt
+    ) {}
+}

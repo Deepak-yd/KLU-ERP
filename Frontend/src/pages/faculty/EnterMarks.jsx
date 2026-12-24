@@ -1,129 +1,247 @@
-import React from 'react';
-import { Save, UserPlus, Filter, Search, Award, FileText, ChevronRight, CheckCircle } from 'lucide-react';
-import Card from '../../components/ui/Card.jsx';
-import Badge from '../../components/ui/Badge.jsx';
+import React, { useEffect, useState } from 'react';
+import { FileText, CheckCircle2, ShieldCheck, Send, Upload, Trash2, Lock } from 'lucide-react';
+import API_BASE_URL from '../../config';
+import { apiFetch } from '../../utils/api';
+import { SmartDataGrid } from '../../components/erp/SmartDataGrid';
 
 const EnterMarks = () => {
-  const students = [
-    { id: '2024_S_001', name: 'Alice Moon', internal: 35, external: 50, total: 85, grade: 'A' },
-    { id: '2024_S_002', name: 'Bob Smith', internal: 28, external: 48, total: 76, grade: 'B' },
-    { id: '2024_S_003', name: 'Charlie Davis', internal: 38, external: 54, total: 92, grade: 'A+' },
-    { id: '2024_S_004', name: 'Diana Prince', internal: 32, external: 50, total: 82, grade: 'A' },
+  const [rbac, setRbac] = useState(null);
+  const [marksList, setMarksList] = useState([]);
+  const [subjects, setSubjects] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [form, setForm] = useState({ studentInstitutionalId: '', subjectId: '', marks: '' });
+  const [csvFile, setCsvFile] = useState(null);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const [me, rows, subs] = await Promise.all([
+        apiFetch('/api/rbac/me').catch(() => null),
+        apiFetch('/api/academic/marks').catch(() => []),
+        apiFetch('/api/academic/subjects').catch(() => []),
+      ]);
+      setRbac(me);
+      setMarksList(Array.isArray(rows) ? rows : []);
+      setSubjects(Array.isArray(subs) ? subs : []);
+    } catch (err) {
+      setError(err.message || 'Unable to load marks.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const examActions = rbac?.permissions?.EXAMINATION?.actions || [];
+  const canCreate = examActions.includes('CREATE');
+  const canEdit = examActions.includes('EDIT');
+  const canUpload = examActions.includes('UPLOAD');
+  const canDelete = examActions.includes('DELETE');
+  const canApprove = examActions.includes('APPROVE') || rbac?.role === 'ADMIN';
+  const isViewOnly = !canCreate && !canEdit && !canUpload && !canApprove;
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setMessage('');
+    setError('');
+    try {
+      const saved = await apiFetch('/api/academic/marks', {
+        method: 'POST',
+        body: JSON.stringify({
+          studentInstitutionalId: form.studentInstitutionalId.trim(),
+          subjectId: form.subjectId ? Number(form.subjectId) : null,
+          marks: Number(form.marks),
+        }),
+      });
+      setMessage(`Marks (${saved.marks}, Grade ${saved.grade}) saved.`);
+      setForm({ studentInstitutionalId: '', subjectId: '', marks: '' });
+      await load();
+    } catch (err) {
+      setError(err.message || 'Unable to save marks.');
+    }
+  };
+
+  const handleCsvUpload = async (e) => {
+    e.preventDefault();
+    if (!csvFile) return;
+    setMessage('');
+    setError('');
+    try {
+      const token = localStorage.getItem('token');
+      const fd = new FormData();
+      fd.append('file', csvFile);
+      if (form.subjectId) fd.append('subjectId', form.subjectId);
+      const res = await fetch(`${API_BASE_URL}/api/academic/marks/upload`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: fd,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || 'CSV upload failed.');
+      setMessage(`Uploaded ${data.imported} mark record(s)${data.skippedCount ? ` (${data.skippedCount} skipped)` : ''}.`);
+      setCsvFile(null);
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleVerify = async (id) => {
+    setError('');
+    try {
+      await apiFetch(`/api/academic/marks/${id}/verify`, { method: 'POST' });
+      setMessage(`Mark #${id} verified.`);
+      await load();
+    } catch (err) {
+      setError(err.message || 'Verification failed.');
+    }
+  };
+
+  const handlePublish = async (id) => {
+    setError('');
+    try {
+      await apiFetch(`/api/academic/marks/${id}/publish`, { method: 'POST' });
+      setMessage(`Mark #${id} published.`);
+      await load();
+    } catch (err) {
+      setError(err.message || 'Publication failed.');
+    }
+  };
+
+  const handleDelete = async (id) => {
+    if (!window.confirm('Delete this mark record?')) return;
+    try {
+      await apiFetch(`/api/academic/marks/${id}`, { method: 'DELETE' });
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const columns = [
+    { key: 'studentId', label: 'Roll No', sortable: true },
+    { key: 'studentName', label: 'Student', sortable: true },
+    { key: 'subjectName', label: 'Subject', sortable: true },
+    { key: 'marks', label: 'Marks', sortable: true },
+    { key: 'grade', label: 'Grade', sortable: true },
+    {
+      key: 'approvalStatus',
+      label: 'Status',
+      sortable: true,
+      render: (r) => (
+        <span className={`font-bold ${
+          r.approvalStatus === 'PUBLISHED' ? 'text-emerald-400'
+            : r.approvalStatus === 'VERIFIED' ? 'text-sky-400'
+              : 'text-amber-400'
+        }`}>
+          {r.approvalStatus}
+        </span>
+      ),
+    },
+    {
+      key: '_actions',
+      label: 'Actions',
+      render: (r) => (
+        <div className="flex items-center gap-2">
+          {canApprove && r.approvalStatus === 'DRAFT' && (
+            <button onClick={() => handleVerify(r.id)} className="inline-flex items-center gap-1 rounded-lg bg-sky-600 hover:bg-sky-700 px-2.5 py-1 text-[11px] font-semibold text-white">
+              <ShieldCheck className="w-3 h-3" /> Verify
+            </button>
+          )}
+          {canApprove && r.approvalStatus !== 'PUBLISHED' && (
+            <button onClick={() => handlePublish(r.id)} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white">
+              <Send className="w-3 h-3" /> Publish
+            </button>
+          )}
+          {canDelete && (
+            <button onClick={() => handleDelete(r.id)} className="rounded-lg border border-red-500/20 p-1 text-red-400 hover:bg-red-500/10" title="Delete">
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      ),
+    },
   ];
 
   return (
-    <div className="space-y-8 pb-12 animate-in fade-in duration-700">
-      {/* 0. Header Node */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-        <div className="flex flex-col gap-2">
-            <h2 className="text-3xl font-black italic tracking-tighter uppercase text-slate-900 dark:text-white">
-            Grading <span className="text-red-600">Terminal.</span>
-            </h2>
-            <p className="text-[10px] font-black uppercase tracking-[0.4em] text-slate-500 opacity-60 italic">Module: WEB_SYSTEMS_802 // Performance Validation Matrix</p>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-widest text-red-500">Examination &amp; Marks</p>
+          <h1 className="text-3xl font-black tracking-tight text-white">Marks Entry &amp; CSV Upload</h1>
+          <p className="text-sm text-slate-400">
+            {isViewOnly
+              ? 'View student marks and publication status (read-only).'
+              : 'Enter or bulk-upload student marks. Authorized approvers can verify, publish, or delete records.'}
+          </p>
         </div>
-        <div className="flex gap-4 w-full md:w-auto">
-            <button className="flex-1 md:flex-none p-5 bg-white dark:bg-[#0a0a0b] border border-slate-200 dark:border-white/10 rounded-2xl text-slate-500 hover:text-red-600 transition-all">
-                <Filter size={18} />
-            </button>
-            <button className="flex-1 md:w-64 bg-slate-900 text-white dark:bg-red-600 px-8 py-5 rounded-2xl text-[10px] font-black uppercase tracking-[0.4em] shadow-glow shadow-red-600/20 hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-4 group">
-                <CheckCircle size={16} className="group-hover:rotate-12 transition-transform" />
-                Finalize Ledger
-            </button>
-        </div>
+        {isViewOnly && (
+          <span className="inline-flex items-center gap-1.5 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-xs font-bold text-sky-300">
+            <Lock size={13} /> View Only
+          </span>
+        )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* 1. Statistics Cluster */}
-        <div className="lg:col-span-12 grid grid-cols-1 md:grid-cols-3 gap-6">
-            <KPIStat label="Average Score" val="83.5" icon={Award} color="text-indigo-500" />
-            <KPIStat label="Pass Rate" val="100%" icon={CheckCircle} color="text-emerald-500" />
-            <KPIStat label="Incomplete Nodes" val="0" icon={FileText} color="text-red-500" />
+      {error && <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</div>}
+      {message && (
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4" /> {message}
         </div>
+      )}
 
-        {/* 2. Main Entry Matrix */}
-        <div className="lg:col-span-12">
-            <Card className="bg-white dark:bg-[#0a0a0b] border-white/5 overflow-hidden shadow-2xl">
-                <div className="p-10 border-b border-slate-100 dark:border-white/5">
-                    <div className="relative w-full md:w-96 group">
-                        <Search className="absolute left-6 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-red-600 transition-colors" size={20} />
-                        <input 
-                            type="text" 
-                            placeholder="Identify Student Hub..." 
-                            className="w-full bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-2xl py-5 pl-16 pr-6 outline-none focus:border-red-600/30 dark:focus:bg-white/10 transition-all font-bold tracking-tight text-xs uppercase"
-                        />
-                    </div>
-                </div>
+      {canCreate && (
+        <form onSubmit={handleSubmit} className="liquid-glass-card p-6 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-1">Student ID</label>
+            <input type="text" required placeholder="e.g. 26000010001" value={form.studentInstitutionalId} onChange={(e) => setForm({ ...form, studentInstitutionalId: e.target.value })} className="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-sm text-white" />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-1">Course / Subject</label>
+            <select value={form.subjectId} onChange={(e) => setForm({ ...form, subjectId: e.target.value })} className="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-sm text-white">
+              <option value="">General</option>
+              {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}{s.code ? ` (${s.code})` : ''}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-1">Marks (0–100)</label>
+            <input type="number" min="0" max="100" required placeholder="0 - 100" value={form.marks} onChange={(e) => setForm({ ...form, marks: e.target.value })} className="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-sm text-white" />
+          </div>
+          <button type="submit" className="inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 hover:bg-red-700 px-4 py-2.5 text-sm font-semibold text-white">
+            <FileText className="w-4 h-4" /> Save Marks
+          </button>
+        </form>
+      )}
 
-                <div className="overflow-x-auto">
-                    <table className="w-full">
-                        <thead>
-                            <tr className="bg-slate-50/50 dark:bg-white/[0.02]">
-                                <th className="px-10 py-6 text-left text-[9px] font-black uppercase tracking-[0.3em] text-slate-400">Registry</th>
-                                <th className="px-10 py-6 text-left text-[9px] font-black uppercase tracking-[0.3em] text-slate-400">Identification</th>
-                                <th className="px-10 py-6 text-center text-[9px] font-black uppercase tracking-[0.3em] text-slate-400">Internals (40)</th>
-                                <th className="px-10 py-6 text-center text-[9px] font-black uppercase tracking-[0.3em] text-slate-400">Terminal (60)</th>
-                                <th className="px-10 py-6 text-center text-[9px] font-black uppercase tracking-[0.3em] text-slate-400">Synthesis</th>
-                                <th className="px-10 py-6 text-right text-[9px] font-black uppercase tracking-[0.3em] text-slate-400">Token</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-white/5">
-                            {students.map((student) => (
-                                <tr key={student.id} className="group hover:bg-slate-50/50 dark:hover:bg-white/[0.01] transition-colors">
-                                    <td className="px-10 py-8">
-                                        <span className="font-mono text-[10px] font-black text-slate-400 bg-slate-100 dark:bg-white/5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 italic">
-                                            #{student.id}
-                                        </span>
-                                    </td>
-                                    <td className="px-10 py-8">
-                                        <h4 className="text-xs font-black uppercase tracking-tight group-hover:text-red-600 transition-colors">{student.name}</h4>
-                                    </td>
-                                    <td className="px-10 py-8 text-center">
-                                        <input 
-                                            type="number" 
-                                            defaultValue={student.internal} 
-                                            className="w-20 bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl py-3 px-4 text-center font-black text-sm outline-none focus:border-red-600/30 transition-all" 
-                                        />
-                                    </td>
-                                    <td className="px-10 py-8 text-center">
-                                        <input 
-                                            type="number" 
-                                            defaultValue={student.external} 
-                                            className="w-20 bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl py-3 px-4 text-center font-black text-sm outline-none focus:border-red-600/30 transition-all" 
-                                        />
-                                    </td>
-                                    <td className="px-10 py-8 text-center">
-                                        <span className="text-xl font-black italic tracking-tighter text-slate-900 dark:text-white">{student.total}</span>
-                                    </td>
-                                    <td className="px-10 py-8 text-right">
-                                        <Badge className={`px-5 py-2 rounded-full text-[10px] font-black italic tracking-tighter ${
-                                            student.grade.startsWith('A') ? 'bg-emerald-500/10 text-emerald-500' : 'bg-red-500/10 text-red-600'
-                                        }`}>
-                                            {student.grade}
-                                        </Badge>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            </Card>
-        </div>
-      </div>
+      {canUpload && (
+        <form onSubmit={handleCsvUpload} className="liquid-glass-card p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <p className="text-xs font-bold text-white flex items-center gap-2"><Upload size={14} className="text-red-500" /> Bulk Upload Marks CSV</p>
+            <p className="text-[11px] text-slate-400">CSV format: <code className="text-slate-200">studentId,marks</code> (optional header row).</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <input type="file" accept=".csv,text/csv" onChange={(e) => setCsvFile(e.target.files?.[0] || null)} className="text-xs text-slate-300" />
+            <button type="submit" disabled={!csvFile} className="rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 px-4 py-2 text-xs font-bold uppercase text-white">
+              Upload CSV
+            </button>
+          </div>
+        </form>
+      )}
+
+      <SmartDataGrid
+        title="Marks Ledger"
+        columns={columns}
+        rows={marksList}
+        loading={loading}
+        filterOptions={['DRAFT', 'VERIFIED', 'PUBLISHED']}
+        filterField="approvalStatus"
+        exportFilename="marks-ledger.csv"
+      />
     </div>
   );
 };
-
-const KPIStat = ({ label, val, icon: Icon, color }) => (
-    <Card className="p-8 bg-white dark:bg-[#0a0a0b] border-white/5 flex items-center justify-between group overflow-hidden relative">
-        <div className="absolute top-0 right-0 w-24 h-24 bg-red-500/5 rounded-full blur-2xl -translate-y-1/2 translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity" />
-        <div className="space-y-4 relative z-10">
-            <p className="text-[10px] font-black uppercase text-slate-400 tracking-[0.3em]">{label}</p>
-            <h4 className="text-3xl font-black italic tracking-tighter uppercase">{val}</h4>
-        </div>
-        <div className={`w-14 h-14 rounded-2xl bg-slate-50 dark:bg-white/5 flex items-center justify-center ${color} group-hover:bg-red-600 group-hover:text-white transition-all`}>
-            <Icon size={24} />
-        </div>
-    </Card>
-);
 
 export default EnterMarks;

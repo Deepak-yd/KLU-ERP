@@ -8,7 +8,7 @@ export default {
   theme: {
     extend: {
       colors: {
-        primary: '#ef4444',
+        primary: 'rgb(var(--accent-rgb) / <alpha-value>)',
       },
       animation: {
         'spin-slow': 'spin 8s linear infinite',

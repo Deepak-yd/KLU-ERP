@@ -1,0 +1,99 @@
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin
+      globalcors:
+        corsConfigurations:
+          '[/**]':
+            allowedOrigins: "*"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - PATCH
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+            exposedHeaders:
+              - Authorization
+      routes:
+        - id: auth-rbac-service
+          uri: ${AUTH_SERVICE_URI:lb://auth-rbac-service}
+          predicates:
+            - Path=/api/auth/**,/api/rbac/**,/api/admin/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: authRbacCb
+                fallbackUri: forward:/fallback/auth-rbac-service
+        - id: academic-exam-service
+          uri: ${ACADEMIC_SERVICE_URI:lb://academic-exam-service}
+          predicates:
+            - Path=/api/academic/**,/api/analytics/**,/api/dashboard/**,/api/lms/**,/api/student/**,/api/students/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: academicExamCb
+                fallbackUri: forward:/fallback/academic-exam-service
+        - id: finance-hr-service
+          uri: ${FINANCE_SERVICE_URI:lb://finance-hr-service}
+          predicates:
+            - Path=/api/finance/**,/api/admissions/**,/api/hr/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: financeHrCb
+                fallbackUri: forward:/fallback/finance-hr-service
+        - id: campus-klerp-service
+          uri: ${CAMPUS_SERVICE_URI:lb://campus-klerp-service}
+          predicates:
+            - Path=/api/services/**,/api/modules/**,/api/klerp/**,/api/profile/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: campusKlerpCb
+                fallbackUri: forward:/fallback/campus-klerp-service
+        - id: workflow-outbox-service
+          uri: ${WORKFLOW_SERVICE_URI:lb://workflow-outbox-service}
+          predicates:
+            - Path=/api/workflows/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: workflowOutboxCb
+                fallbackUri: forward:/fallback/workflow-outbox-service
+
+server:
+  port: 8080
+
+eureka:
+  client:
+    serviceUrl:
+      defaultZone: ${EUREKA_URI:http://localhost:8761/eureka/}
+  instance:
+    preferIpAddress: true
+
+app:
+  jwt:
+    secret: ${APP_JWT_SECRET:nexus-erp-dev-default-jwt-secret-key-2026-32b}
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        slidingWindowSize: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 15s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway,routes
