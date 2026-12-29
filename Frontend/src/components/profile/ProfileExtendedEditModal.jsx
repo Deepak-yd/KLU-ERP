@@ -74,17 +74,56 @@ const SECTIONS = [
   },
 ];
 
-const ProfileExtendedEditModal = ({ open, userId, userLabel, initialDetails, onClose, onSaved }) => {
+const KLERP_BIO_SECTION = {
+  title: 'KL ERP Bio & Institutional Metadata',
+  fields: [
+    ['firstName', 'First Name'],
+    ['middleName', 'Middle Name'],
+    ['lastName', 'Last Name'],
+    ['admissionDate', 'Admission Date'],
+    ['regulation', 'Regulation (e.g. R24)'],
+    ['program', 'Program (e.g. UG)'],
+    ['heightCm', 'Height (cm)'],
+    ['weightKg', 'Weight (kg)'],
+    ['majorDegree', 'Major Degree'],
+    ['campus', 'Campus (e.g. KLVZA)'],
+    ['currentDepartment', 'Current Department'],
+    ['admissionType', 'Admission Type'],
+    ['hostelStatus', 'Hostel Status'],
+    ['tcStatus', 'TC Status'],
+    ['maritalStatus', 'Marital Status'],
+    ['motherMaidenName', 'Mother Maiden Name'],
+    ['placeOfBirth', 'Place of Birth'],
+    ['religion', 'Religion'],
+    ['disability', 'Disability'],
+    ['identificationMark', 'Identification Mark'],
+    ['referredBy', 'Referred By'],
+    ['advisorName', 'Faculty Advisor Name'],
+    ['advisorEmail', 'Faculty Advisor Email'],
+  ],
+};
+
+const ProfileExtendedEditModal = ({
+  open,
+  userId,
+  userLabel,
+  initialDetails,
+  initialKlerpBio = null,
+  onClose,
+  onSaved,
+}) => {
   const [form, setForm] = useState({});
+  const [klerpForm, setKlerpForm] = useState({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (open) {
       setForm(initialDetails || {});
+      setKlerpForm(initialKlerpBio || {});
       setError('');
     }
-  }, [open, initialDetails]);
+  }, [open, initialDetails, initialKlerpBio]);
 
   if (!open) return null;
 
@@ -96,6 +135,34 @@ const ProfileExtendedEditModal = ({ open, userId, userLabel, initialDetails, onC
       await apiFetch(`/api/admin/discipline/users/${userId}/extended-profile`, {
         method: 'PUT',
         body: JSON.stringify(form),
+      });
+      await apiFetch(`/api/profile/${userId}/klerp-bio`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          firstName: klerpForm.firstName,
+          middleName: klerpForm.middleName,
+          lastName: klerpForm.lastName,
+          admissionDate: klerpForm.admissionDate,
+          heightCm: klerpForm.heightCm,
+          weightKg: klerpForm.weightKg,
+          regulation: klerpForm.regulation,
+          program: klerpForm.program,
+          motherMaidenName: klerpForm.motherMaidenName,
+          maritalStatus: klerpForm.maritalStatus,
+          identificationMark: klerpForm.identificationMark ?? klerpForm.identification,
+          disability: klerpForm.disability,
+          placeOfBirth: klerpForm.placeOfBirth,
+          tcStatus: klerpForm.tcStatus,
+          religion: klerpForm.religion,
+          majorDegree: klerpForm.majorDegree,
+          referredBy: klerpForm.referredBy,
+          campus: klerpForm.campus,
+          admissionType: klerpForm.admissionType,
+          hostelStatus: klerpForm.hostelStatus,
+          currentDepartment: klerpForm.currentDepartment,
+          advisorName: klerpForm.advisorName,
+          advisorEmail: klerpForm.advisorEmail,
+        }),
       });
       await onSaved();
       onClose();
@@ -146,6 +213,22 @@ const ProfileExtendedEditModal = ({ open, userId, userLabel, initialDetails, onC
               </div>
             </div>
           ))}
+
+          <div className="space-y-3 rounded-2xl border border-sky-500/25 bg-sky-500/[0.03] p-4">
+            <h3 className="text-xs font-black uppercase tracking-widest text-sky-300">{KLERP_BIO_SECTION.title}</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {KLERP_BIO_SECTION.fields.map(([key, label]) => (
+                <label key={key} className="block">
+                  <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-400">{label}</span>
+                  <input
+                    value={klerpForm[key] ?? (key === 'identificationMark' ? klerpForm.identification || '' : '')}
+                    onChange={(e) => setKlerpForm((prev) => ({ ...prev, [key]: e.target.value }))}
+                    className={fieldClass}
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
 
           <div className="flex justify-end gap-3 border-t border-white/10 pt-4">
             <button type="button" onClick={onClose} className="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-black uppercase tracking-widest text-slate-300">

@@ -14,6 +14,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -198,5 +199,11 @@ class ProfileControllerTest {
         ResponseStatusException suspendedEx = assertThrows(ResponseStatusException.class, () ->
                 controller.changeMyPassword(new ProfileController.ChangePasswordRequest("old123", "new123"), principal("WRD0001")));
         assertEquals(HttpStatus.FORBIDDEN, suspendedEx.getStatusCode());
+
+        var dateSummary = controller.getMyDateSummary(LocalDate.of(2026, 12, 29), principal("WRD0001"));
+        assertEquals(LocalDate.of(2026, 12, 29), dateSummary.selectedDate());
+        assertEquals("TUE", dateSummary.dayCode());
+        assertEquals("2026-27 ODD", dateSummary.resolvedSemester());
+        assertFalse(dateSummary.executedChecks().isEmpty());
     }
 }

@@ -2,11 +2,18 @@ import React from 'react';
 import { Package, SlidersHorizontal, X } from 'lucide-react';
 import PermissionMatrixTable from './PermissionMatrixTable.jsx';
 
-export const ADMIN_ROLES = ['ADMIN', 'STUDENT', 'FACULTY', 'WARDEN'];
+export const ADMIN_ROLES = ['ADMIN', 'STUDENT', 'FACULTY', 'WARDEN', 'ADMISSION'];
+export const ROLE_LABELS = {
+  ADMIN: 'ADMIN — System Administrator (Includes Admissions Desk)',
+  STUDENT: 'STUDENT — Student Account',
+  FACULTY: 'FACULTY — Academic Faculty',
+  WARDEN: 'WARDEN — Hostel Warden',
+  ADMISSION: 'ADMISSION — Dedicated Admission Desk Officer',
+};
 
 export const DEPARTMENTS = [
   'Computer Science',
-  'Information Technology',
+  'Internet of Things (IoT)',
   'Electronics & Communication',
   'Electrical & Electronics',
   'Mechanical',
@@ -15,6 +22,7 @@ export const DEPARTMENTS = [
   'Pharmacy',
   'Artificial Intelligence & Data Science',
   'Computer Science & Information Technology',
+  'Information Technology',
 ];
 
 const FormField = ({ label, labelClass, children }) => (
@@ -55,7 +63,7 @@ const UserFormModal = ({
               {editingUserId ? 'Edit User & Permissions' : 'Create User & Assign Package'}
             </h2>
             <p className="mt-1 text-xs text-slate-400">
-              Assign a role (Admin, Student, Faculty, Warden), select a package type, and optionally customize permissions for this user.
+              Assign a role (Admin, Student, Faculty, Warden, or Admission Desk Officer), select an access package, and optionally customize permissions.
             </p>
           </div>
           <button onClick={onClose} className="rounded-xl p-2 text-slate-400 hover:bg-white/10" aria-label="Close">
@@ -73,7 +81,7 @@ const UserFormModal = ({
             <FormField label="Role *" labelClass={labelClass}>
               <select value={form.role} onChange={onRoleChange} className={fieldClass}>
                 {ADMIN_ROLES.map((r) => (
-                  <option key={r} value={r}>{r}</option>
+                  <option key={r} value={r}>{ROLE_LABELS[r] || r}</option>
                 ))}
               </select>
             </FormField>
@@ -83,7 +91,17 @@ const UserFormModal = ({
                 value={form.username || ''}
                 onChange={onUpdateForm('username')}
                 className={fieldClass}
-                placeholder={form.role === 'STUDENT' ? 'Auto: YY000DDNNNN' : form.role === 'FACULTY' ? 'Auto: FACDDNNNN' : form.role === 'WARDEN' ? 'Auto: WRD0001' : 'admin2'}
+                placeholder={
+                  form.role === 'STUDENT'
+                    ? 'Auto: YY000DDNNNN'
+                    : form.role === 'FACULTY'
+                      ? 'Auto: FACDDNNNN'
+                      : form.role === 'WARDEN'
+                        ? 'Auto: WRD0001'
+                        : form.role === 'ADMISSION'
+                          ? 'Auto: ADM0001'
+                          : 'admin2'
+                }
               />
             </FormField>
             <FormField label="Email" labelClass={labelClass}>

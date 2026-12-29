@@ -78,10 +78,25 @@ public class RazorpayService {
 
     @Transactional
     public CreateOrderResult createOrder(Long demandId, String actorUsername) {
-        assertActorNotSuspended(actorUsername);
+        return createOrderForPayer(demandId, actorUsername, null, null);
+    }
+
+    @Transactional
+    public CreateOrderResult createOrderForPayer(
+            Long demandId,
+            String actorUsername,
+            String prefillNameOverride,
+            String prefillEmailOverride
+    ) {
+        User actor = assertActorNotSuspended(actorUsername);
         sodService.assertPeriodOpen(ErpModule.FEES, "CURRENT");
         FeeLedger demand = ledgerRepository.findById(demandId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Fee demand not found."));
+
+        if (actor != null && actor.getRole() == Role.STUDENT
+                && !actor.getUsername().equalsIgnoreCase(demand.getStudentId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Students can only initiate payment for their own fee demands.");
+        }
 
         double dueInr = Math.max(0.0, demand.getAmount() - demand.getPaidAmount());
         if (dueInr <= 0.0) {
@@ -109,10 +124,12 @@ public class RazorpayService {
         }
 
         LocalDateTime now = LocalDateTime.now();
+        String sem = (demand.getSemester() == null || demand.getSemester().isBlank()) ? "2026-27 ODD" : demand.getSemester();
         PaymentTransaction tx = txRepository.save(PaymentTransaction.builder()
                 .demandId(demand.getId())
                 .studentUsername(demand.getStudentId())
                 .feeHead(demand.getFeeHead())
+                .semester(sem)
                 .razorpayOrderId(orderId)
                 .razorpayPaymentId("PENDING")
                 .razorpaySignature("PENDING")
@@ -128,6 +145,13 @@ public class RazorpayService {
                 .build());
 
         User studentUser = userRepository.findByUsername(demand.getStudentId()).orElse(null);
+        String prefillName = (prefillNameOverride != null && !prefillNameOverride.isBlank())
+                ? prefillNameOverride.trim()
+                : (studentUser != null && studentUser.getName() != null ? studentUser.getName() : demand.getStudentId());
+        String prefillEmail = (prefillEmailOverride != null && !prefillEmailOverride.isBlank())
+                ? prefillEmailOverride.trim()
+                : (studentUser != null && studentUser.getEmail() != null ? studentUser.getEmail() : demand.getStudentId() + "@klu.edu.in");
+
         return new CreateOrderResult(
                 tx.getId(),
                 keyId,
@@ -138,21 +162,28 @@ public class RazorpayService {
                 receiptNo,
                 demand.getId(),
                 demand.getFeeHead(),
-                studentUser != null && studentUser.getName() != null ? studentUser.getName() : demand.getStudentId(),
-                studentUser != null && studentUser.getEmail() != null ? studentUser.getEmail() : demand.getStudentId() + "@klu.edu.in"
+                prefillName,
+                prefillEmail
         );
     }
 
     @Transactional
     public CreateOrderResult createQuickOrder(String feeHead, Double amount, String actorUsername) {
+        return createQuickOrder(feeHead, amount, null, actorUsername);
+    }
+
+    @Transactional
+    public CreateOrderResult createQuickOrder(String feeHead, Double amount, String semester, String actorUsername) {
         assertActorNotSuspended(actorUsername);
         sodService.assertPeriodOpen(ErpModule.FEES, "CURRENT");
         if (feeHead == null || feeHead.isBlank() || amount == null || amount <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Fee head and a positive INR amount are required.");
         }
+        String sem = (semester == null || semester.isBlank()) ? "2026-27 ODD" : semester.trim().toUpperCase();
         FeeLedger demand = ledgerRepository.save(FeeLedger.builder()
                 .studentId(actorUsername)
                 .feeHead(feeHead.trim().toUpperCase())
+                .semester(sem)
                 .amount(amount)
                 .paidAmount(0.0)
                 .status("DUE")
@@ -170,10 +201,15 @@ public class RazorpayService {
             String signature,
             String actorUsername
     ) {
-        assertActorNotSuspended(actorUsername);
+        User actor = assertActorNotSuspended(actorUsername);
         sodService.assertPeriodOpen(ErpModule.FEES, "CURRENT");
         PaymentTransaction tx = txRepository.findByRazorpayOrderId(orderId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Razorpay order not found."));
+
+        if (actor != null && actor.getRole() == Role.STUDENT
+                && !actor.getUsername().equalsIgnoreCase(tx.getStudentUsername())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Students can only verify payments belonging to their own account.");
+        }
 
         if ("CAPTURED".equals(tx.getStatus())) {
             return tx;
@@ -321,6 +357,34 @@ public class RazorpayService {
         return txRepository.findAllByOrderByCreatedAtDesc();
     }
 
+    @Transactional(readOnly = true)
+    public List<PaymentStatusVerification> verifyPaymentStatus(String orderId, String receiptNo, User actor) {
+        List<PaymentTransaction> candidates = listTransactions(actor);
+        return candidates.stream()
+                .filter(tx -> orderId == null || orderId.isBlank() || orderId.equalsIgnoreCase(tx.getRazorpayOrderId()))
+                .filter(tx -> receiptNo == null || receiptNo.isBlank() || receiptNo.equalsIgnoreCase(tx.getReceiptNo()))
+                .map(tx -> {
+                    FeeLedger ledger = tx.getDemandId() == null ? null : ledgerRepository.findById(tx.getDemandId()).orElse(null);
+                    boolean erpSynced = "CAPTURED".equalsIgnoreCase(tx.getStatus())
+                            && (ledger == null || "PAID".equalsIgnoreCase(ledger.getStatus()) || "PARTIAL".equalsIgnoreCase(ledger.getStatus()));
+                    return new PaymentStatusVerification(
+                            tx.getRazorpayOrderId(),
+                            tx.getReceiptNo(),
+                            tx.getStudentUsername(),
+                            tx.getFeeHead(),
+                            tx.getSemester(),
+                            tx.getAmountPaise() == null ? 0.0 : tx.getAmountPaise() / 100.0,
+                            tx.getStatus(),
+                            ledger != null ? ledger.getStatus() : "UNLINKED",
+                            ledger != null && ledger.getPaidAmount() != null ? ledger.getPaidAmount() : 0.0,
+                            erpSynced,
+                            tx.getGstReceiptUrl(),
+                            tx.getUpdatedAt() == null ? null : tx.getUpdatedAt().toString()
+                    );
+                })
+                .toList();
+    }
+
     private PaymentTransaction captureTransaction(
             PaymentTransaction tx,
             String paymentId,
@@ -356,13 +420,13 @@ public class RazorpayService {
         return savedTx;
     }
 
-    private void assertActorNotSuspended(String username) {
-        if (username == null) return;
-        userRepository.findByUsername(username).ifPresent(actor -> {
-            if (actor.isSuspended()) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Suspended accounts cannot initiate payments.");
-            }
-        });
+    private User assertActorNotSuspended(String username) {
+        if (username == null) return null;
+        User actor = userRepository.findByUsername(username).orElse(null);
+        if (actor != null && actor.isSuspended()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Suspended accounts cannot initiate payments.");
+        }
+        return actor;
     }
 
     private void syncStudentFeeDueAndNoDue(String studentId) {
@@ -405,6 +469,21 @@ public class RazorpayService {
             throw new IllegalStateException("HMAC-SHA256 error", ex);
         }
     }
+
+    public record PaymentStatusVerification(
+            String orderId,
+            String receiptNo,
+            String studentUsername,
+            String feeHead,
+            String semester,
+            double amountInr,
+            String gatewayStatus,
+            String erpLedgerStatus,
+            double erpPaidAmount,
+            boolean erpSynced,
+            String gstReceiptUrl,
+            String updatedAt
+    ) {}
 
     public record CreateOrderResult(
             Long transactionId,

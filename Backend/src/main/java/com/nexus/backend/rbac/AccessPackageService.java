@@ -30,6 +30,7 @@ public class AccessPackageService {
             new ModuleDescriptor(FEES, "Fees & Payments", "Campus", "Fee ledgers, demands, and payment records"),
             new ModuleDescriptor(LIBRARY, "Library", "Campus", "Book catalog, borrowings, and dues"),
             new ModuleDescriptor(TRANSPORT, "Transport", "Campus", "Bus routes, passes, and timings"),
+            new ModuleDescriptor(ADMISSION, "Admissions Desk", "Admissions", "Register students, process ₹15,000 fee, generate University IDs & onboarding codes"),
             new ModuleDescriptor(STUDENT_SERVICES, "Student Services", "Campus", "No-due clearance, support tickets, counselling, feedback"),
             new ModuleDescriptor(USER_CONFIG, "Users & Permissions", "Administration", "Create/edit/delete users, access packages, and audit logs")
     );
@@ -162,6 +163,37 @@ public class AccessPackageService {
                 "Hostel warden portal: manage hostel rooms, approve/reject student gate passes, handle maintenance tickets, and view student hostel info.",
                 Role.WARDEN, defaultWardenPermissions());
 
+        ensurePackage("ADMISSION_PACKAGE", "Admission Package",
+                "Admissions office portal: register new students, collect INR 15,000 Razorpay registration fees, generate sequential University Register IDs, and issue single-use onboarding codes.",
+                Role.ADMISSION, defaultAdmissionPermissions());
+
+        // Upgrade existing ADMIN_PACKAGE with any newly introduced configurable modules (such as ADMISSION)
+        packageRepository.findByCode("ADMIN_PACKAGE").ifPresent(adminPkg -> {
+            Set<ErpModule> present = EnumSet.noneOf(ErpModule.class);
+            if (adminPkg.getPermissions() != null) {
+                for (AccessPackagePermission p : adminPkg.getPermissions()) {
+                    if (p.getModule() != null) present.add(p.getModule());
+                }
+            }
+            boolean added = false;
+            for (ModuleDescriptor m : CONFIGURABLE_MODULES) {
+                if (!present.contains(m.module())) {
+                    adminPkg.getPermissions().add(AccessPackagePermission.builder()
+                            .accessPackage(adminPkg)
+                            .module(m.module())
+                            .dataScope(ALL)
+                            .canView(true).canCreate(true).canEdit(true).canUpload(true)
+                            .canDelete(true).canApprove(true).canExport(true)
+                            .build());
+                    added = true;
+                }
+            }
+            if (added) {
+                adminPkg.setUpdatedAt(LocalDateTime.now());
+                packageRepository.save(adminPkg);
+            }
+        });
+
         // Attach default package to any existing users missing one
         for (User user : userRepository.findAll()) {
             if (user.getAccessPackage() == null) {
@@ -249,6 +281,15 @@ public class AccessPackageService {
         );
     }
 
+    private List<PermissionEntryDto> defaultAdmissionPermissions() {
+        return List.of(
+                new PermissionEntryDto(ADMISSION, ALL, true, true, true, true, false, true, true),
+                new PermissionEntryDto(STUDENT_RECORDS, ALL, true, false, false, false, false, false, false),
+                new PermissionEntryDto(FEES, ALL, true, true, false, false, false, false, true),
+                new PermissionEntryDto(ANALYTICS, ALL, true, false, false, false, false, false, false)
+        );
+    }
+
     private void applyPermissions(AccessPackage pkg, List<PermissionEntryDto> entries) {
         pkg.getPermissions().clear();
         if (entries == null) {
@@ -282,7 +323,7 @@ public class AccessPackageService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Package name is required.");
         }
         if (existingId == null && request.targetRole() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Target role (ADMIN, STUDENT, FACULTY, WARDEN) is required.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Target role (ADMIN, STUDENT, FACULTY, WARDEN, ADMISSION) is required.");
         }
     }
 

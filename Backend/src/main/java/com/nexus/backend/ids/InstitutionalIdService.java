@@ -18,7 +18,7 @@ public class InstitutionalIdService {
 
     static {
         DEPARTMENT_CODES.put("Computer Science", "01");
-        DEPARTMENT_CODES.put("Information Technology", "02");
+        DEPARTMENT_CODES.put("Internet of Things (IoT)", "02");
         DEPARTMENT_CODES.put("Electronics & Communication", "03");
         DEPARTMENT_CODES.put("Electrical & Electronics", "04");
         DEPARTMENT_CODES.put("Mechanical", "05");
@@ -27,6 +27,7 @@ public class InstitutionalIdService {
         DEPARTMENT_CODES.put("Pharmacy", "08");
         DEPARTMENT_CODES.put("Artificial Intelligence & Data Science", "09");
         DEPARTMENT_CODES.put("Computer Science & Information Technology", "10");
+        DEPARTMENT_CODES.put("Information Technology", "11");
     }
 
     private final InstitutionalIdSequenceRepository sequenceRepository;

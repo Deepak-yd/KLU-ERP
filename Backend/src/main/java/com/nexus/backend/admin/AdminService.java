@@ -47,6 +47,12 @@ public class AdminService {
     @Autowired(required = false)
     private DisciplineIssueRepository disciplineIssueRepository;
 
+    @Autowired(required = false)
+    private StudentOnboardingTokenRepository onboardingTokenRepository;
+
+    @Autowired(required = false)
+    private TimeSlotRepository timeSlotRepository;
+
     public AdminService(
             UserRepository userRepository,
             StudentRepository studentRepository,
@@ -259,6 +265,7 @@ public class AdminService {
         studentRepository.findByUser(user).ifPresent(student -> {
             if (attendanceRepository != null) attendanceRepository.deleteByStudentId(student.getId());
             if (markRepository != null) markRepository.deleteByStudentId(student.getId());
+            if (timeSlotRepository != null) timeSlotRepository.deleteByStudentId(student.getId());
             enrollmentRepository.deleteByStudentId(student.getId());
             studentRepository.delete(student);
         });
@@ -270,6 +277,7 @@ public class AdminService {
         if (overrideRepository != null) overrideRepository.deleteByUserId(user.getId());
         if (extendedProfileRepository != null) extendedProfileRepository.deleteByUserId(user.getId());
         if (disciplineIssueRepository != null) disciplineIssueRepository.deleteByUserId(user.getId());
+        if (onboardingTokenRepository != null) onboardingTokenRepository.deleteByUserId(user.getId());
         if (passwordResetTokenRepository != null) passwordResetTokenRepository.deleteByUser(user);
         if (dutyTagRepository != null) dutyTagRepository.deleteByUserId(user.getId());
         if (delegationRepository != null) delegationRepository.deleteByDelegateIdOrDelegatorId(user.getId(), user.getId());
@@ -311,6 +319,7 @@ public class AdminService {
                 users.stream().filter(user -> user.getRole() == Role.STUDENT).count(),
                 users.stream().filter(user -> user.getRole() == Role.FACULTY).count(),
                 users.stream().filter(user -> user.getRole() == Role.WARDEN).count(),
+                users.stream().filter(user -> user.getRole() == Role.ADMISSION).count(),
                 users.stream().filter(user -> user.getRole() == Role.ADMIN).count(),
                 courseRepository.count(),
                 enrollmentRepository.count(),
@@ -551,6 +560,15 @@ public class AdminService {
             }
             return candidate;
         }
+        if (role == Role.ADMISSION) {
+            long seq = userRepository.countByRole(Role.ADMISSION) + 1;
+            String candidate = String.format("ADM%04d", seq);
+            while (userRepository.findByUsername(candidate).isPresent()) {
+                seq++;
+                candidate = String.format("ADM%04d", seq);
+            }
+            return candidate;
+        }
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Username is required for this role.");
     }
 
@@ -561,6 +579,7 @@ public class AdminService {
         return switch (role) {
             case ADMIN -> "ADMIN";
             case WARDEN -> "HOSTEL";
+            case ADMISSION -> "ADMISSIONS";
             default -> null;
         };
     }

@@ -1,11 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { GitPullRequest, Clock, CheckCircle2, XCircle, RotateCcw, Send, Zap } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { GitPullRequest, Clock, CheckCircle2, XCircle, RotateCcw, Send, Zap, ArrowRight, Layers } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { WorkflowTrackerDrawer } from '../components/erp/ErpArchetypes';
+import { useRbac } from '../context/RbacContext.jsx';
 
 const WorkflowsHub = () => {
+  const { isAdmin, role } = useRbac();
   const [definitions, setDefinitions] = useState([]);
   const [myWorkflows, setMyWorkflows] = useState({ initiated: [], assignedToMyRole: [] });
+  const [lifecycle, setLifecycle] = useState(null);
   const [outbox, setOutbox] = useState([]);
   const [selectedWf, setSelectedWf] = useState(null);
   const [selectedHistory, setSelectedHistory] = useState([]);
@@ -19,14 +23,23 @@ const WorkflowsHub = () => {
 
   const loadData = async () => {
     setError('');
+    let storedRole = '';
     try {
-      const [defs, mine, events] = await Promise.all([
+      storedRole = JSON.parse(localStorage.getItem('user') || '{}')?.role || '';
+    } catch {
+      storedRole = '';
+    }
+    const adminAccess = isAdmin || role === 'ADMIN' || storedRole === 'ADMIN';
+    try {
+      const [defs, mine, lifecycleRes, events] = await Promise.all([
         apiFetch('/api/workflows/definitions'),
         apiFetch('/api/workflows/my'),
-        apiFetch('/api/workflows/events/outbox').catch(() => []),
+        apiFetch('/api/workflows/university-lifecycle').catch(() => null),
+        adminAccess ? apiFetch('/api/workflows/events/outbox').catch(() => []) : Promise.resolve([]),
       ]);
       setDefinitions(Array.isArray(defs) ? defs : []);
       setMyWorkflows(mine || { initiated: [], assignedToMyRole: [] });
+      setLifecycle(lifecycleRes);
       setOutbox(Array.isArray(events) ? events : []);
     } catch (err) {
       setError(err.message || 'Unable to load workflows.');
@@ -35,7 +48,7 @@ const WorkflowsHub = () => {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [isAdmin, role]);
 
   const handleStart = async (e) => {
     e.preventDefault();
@@ -86,6 +99,49 @@ const WorkflowsHub = () => {
       {error && (
         <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
           {error}
+        </div>
+      )}
+
+      {lifecycle?.stages?.length > 0 && (
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-white font-bold">
+              <Layers className="w-4 h-4 text-red-500" />
+              <span>University ERP Lifecycle · {lifecycle.role}</span>
+            </div>
+            <span className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-bold text-amber-300">
+              {lifecycle.assignedActionCount || 0} Pending Role Approval(s)
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {lifecycle.stages.map((stage) => {
+              const statusUpper = String(stage.status || '').toUpperCase();
+              const tone = ['CLEARED', 'ELIGIBLE', 'COMPLETED', 'VERIFIED'].includes(statusUpper)
+                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                : ['ACTION_REQUIRED', 'BLOCKED'].includes(statusUpper)
+                  ? 'border-red-500/30 bg-red-500/10 text-red-300'
+                  : 'border-sky-500/30 bg-sky-500/10 text-sky-300';
+              return (
+                <Link
+                  key={`${stage.step}-${stage.title}`}
+                  to={stage.targetPath || '/portal/dashboard'}
+                  className="group rounded-xl border border-white/10 bg-black/30 hover:border-red-500/40 hover:bg-black/50 p-3.5 transition flex flex-col justify-between gap-2"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider">
+                      <span className="text-slate-400">Step {stage.step} · {stage.workflowCode}</span>
+                      <span className={`rounded px-1.5 py-0.5 border ${tone}`}>{stage.status}</span>
+                    </div>
+                    <div className="text-sm font-bold text-white group-hover:text-red-400 transition">{stage.title}</div>
+                    <p className="text-xs text-slate-400 leading-relaxed">{stage.summary}</p>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-400">
+                    Open Module <ArrowRight className="w-3 h-3" />
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
         </div>
       )}
 

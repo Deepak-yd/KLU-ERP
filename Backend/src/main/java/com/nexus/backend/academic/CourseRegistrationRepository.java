@@ -6,4 +6,14 @@ import java.util.List;
 
 public interface CourseRegistrationRepository extends JpaRepository<CourseRegistration, Long> {
     List<CourseRegistration> findByStudentUsernameOrderByCreatedAtDesc(String studentUsername);
+    List<CourseRegistration> findByStudentUsernameIgnoreCaseAndSemesterIgnoreCaseOrderByCreatedAtDesc(
+            String studentUsername,
+            String semester
+    );
+    boolean existsByStudentUsernameIgnoreCaseAndSemesterIgnoreCaseAndCourseCodeIgnoreCase(
+            String studentUsername,
+            String semester,
+            String courseCode
+    );
+    List<CourseRegistration> findByStatusInOrderByCreatedAtDesc(List<String> statuses);
 }

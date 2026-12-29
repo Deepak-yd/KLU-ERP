@@ -1,13 +1,19 @@
 package com.nexus.backend.controller;
 
+import com.nexus.backend.dto.StudentAttendanceResponse;
 import com.nexus.backend.dto.StudentDossierResponse;
 import com.nexus.backend.dto.StudentProfileResponse;
+import com.nexus.backend.model.Attendance;
+import com.nexus.backend.model.AttendanceStatus;
 import com.nexus.backend.model.Role;
 import com.nexus.backend.model.Student;
+import com.nexus.backend.model.Subject;
 import com.nexus.backend.model.User;
 import com.nexus.backend.repository.*;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.core.userdetails.UserDetails;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -55,5 +61,35 @@ class StudentControllerTest {
         assertEquals("Tulip Block", dossier.student().hostelBlock());
         assertNotNull(dossier.extendedProfile());
         assertFalse(dossier.suspended());
+    }
+
+    @Test
+    void studentAttendanceFiltersByYearSemesterAndRegisteredCourseCode() {
+        AttendanceRepository attRepo = mock(AttendanceRepository.class);
+        MarkRepository markRepo = mock(MarkRepository.class);
+        StudentRepository studentRepo = mock(StudentRepository.class);
+        UserRepository userRepo = mock(UserRepository.class);
+
+        User u1 = User.builder().id(1L).username("2400031114").name("Aarav Sharma").role(Role.STUDENT).build();
+        Student s1 = Student.builder().id(10L).institutionalId("2400031114").name("Aarav Sharma").user(u1).build();
+        Subject os = Subject.builder().id(1L).code("24CS2101").name("Operating Systems").build();
+        Subject dbms = Subject.builder().id(2L).code("24CS2202").name("Database Systems").build();
+
+        when(userRepo.findByUsername("2400031114")).thenReturn(Optional.of(u1));
+        when(studentRepo.findByUser(u1)).thenReturn(Optional.of(s1));
+        when(attRepo.findByStudentId(10L)).thenReturn(List.of(
+                Attendance.builder().id(1L).student(s1).subject(os).courseCode("24CS2101").semester("2026-27 ODD").status(AttendanceStatus.PRESENT).date(LocalDate.of(2026, 8, 10)).build(),
+                Attendance.builder().id(2L).student(s1).subject(dbms).courseCode("24CS2202").semester("2026-27 ODD").status(AttendanceStatus.ABSENT).date(LocalDate.of(2026, 8, 11)).build(),
+                Attendance.builder().id(3L).student(s1).subject(os).courseCode("24CS2101").semester("2025-26 EVEN").status(AttendanceStatus.PRESENT).date(LocalDate.of(2026, 2, 10)).build()
+        ));
+
+        StudentController controller = new StudentController(attRepo, markRepo, studentRepo, userRepo);
+        UserDetails principal = org.springframework.security.core.userdetails.User
+                .withUsername("2400031114").password("x").roles("STUDENT").build();
+
+        List<StudentAttendanceResponse> filtered = controller.getMyAttendance("2026-2027", "Odd Sem", "24CS2101", principal);
+        assertEquals(1, filtered.size());
+        assertEquals("24CS2101", filtered.get(0).courseCode());
+        assertEquals("PRESENT", filtered.get(0).status());
     }
 }

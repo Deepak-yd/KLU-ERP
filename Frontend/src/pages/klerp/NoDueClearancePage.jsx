@@ -10,6 +10,7 @@ const NoDueClearancePage = () => {
   const [rbac, setRbac] = useState(null);
   const [noDues, setNoDues] = useState([]);
   const [fees, setFees] = useState([]);
+  const [duesReport, setDuesReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -17,14 +18,16 @@ const NoDueClearancePage = () => {
     setLoading(true);
     setError('');
     try {
-      const [me, nd, feeList] = await Promise.all([
+      const [me, nd, feeList, report] = await Promise.all([
         apiFetch('/api/rbac/me').catch(() => null),
         apiFetch('/api/klerp/nodue').catch(() => []),
         apiFetch('/api/finance/fees').catch(() => []),
+        apiFetch('/api/finance/student-fee-dues').catch(() => null),
       ]);
       setRbac(me);
       setNoDues(Array.isArray(nd) ? nd : []);
       setFees(Array.isArray(feeList) ? feeList : []);
+      setDuesReport(report);
     } catch (err) {
       setError(err.message || 'Unable to load No-Due details.');
     } finally {
@@ -123,14 +126,14 @@ const NoDueClearancePage = () => {
           </thead>
           <tbody>
             <tr className="border-b border-white/5 font-bold text-white tabular-nums">
-              <td className="py-3 pr-3">{sumByHead('TUITION')}</td>
-              <td className="py-3 pr-3">{sumByHead('HOSTEL')}</td>
-              <td className="py-3 pr-3">{sumByHead('TRANSPORT')}</td>
-              <td className="py-3 pr-3">{sumByHead('RE REG')}</td>
-              <td className="py-3 pr-3">{sumByHead('BETTERMENT')}</td>
-              <td className="py-3 pr-3">{sumByHead('CERT')}</td>
-              <td className="py-3 pr-3">{sumByHead('DETAIN')}</td>
-              <td className="py-3 text-amber-400">{sumByHead('FINE') + sumByHead('DUE')}</td>
+              <td className="py-3 pr-3">{duesReport?.consolidatedDueList?.semFeeDue ?? sumByHead('TUITION')}</td>
+              <td className="py-3 pr-3">{duesReport?.consolidatedDueList?.hostelFeeDue ?? sumByHead('HOSTEL')}</td>
+              <td className="py-3 pr-3">{duesReport?.consolidatedDueList?.transportFeeDue ?? sumByHead('TRANSPORT')}</td>
+              <td className="py-3 pr-3">{duesReport?.consolidatedDueList?.reregistrationFeeDue ?? sumByHead('RE REG')}</td>
+              <td className="py-3 pr-3">{duesReport?.consolidatedDueList?.bettermentFeeDue ?? sumByHead('BETTERMENT')}</td>
+              <td className="py-3 pr-3">{duesReport?.consolidatedDueList?.certificationFeeDue ?? sumByHead('CERT')}</td>
+              <td className="py-3 pr-3">{duesReport?.consolidatedDueList?.detainedFeeDue ?? sumByHead('DETAIN')}</td>
+              <td className="py-3 text-amber-400">{duesReport?.consolidatedDueList?.fineDue ?? (sumByHead('FINE') + sumByHead('DUE'))}</td>
             </tr>
           </tbody>
         </table>

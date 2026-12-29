@@ -26,6 +26,9 @@ public class PaymentTransaction {
     @Column(name = "fee_head", nullable = false, length = 128)
     private String feeHead;
 
+    @Column(length = 64)
+    private String semester;
+
     @Column(name = "razorpay_order_id", nullable = false, unique = true, length = 64)
     private String razorpayOrderId;
 

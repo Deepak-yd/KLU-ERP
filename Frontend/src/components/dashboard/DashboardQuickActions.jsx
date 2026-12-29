@@ -7,7 +7,9 @@ import { MODULE_METADATA, resolveModuleDestination } from '../../utils/moduleRou
 const DashboardQuickActions = ({ rbac }) => {
   const role = rbac?.role;
   const permissions = rbac?.permissions || {};
-  const allowedModules = (rbac?.allowedModules || []).filter((m) => m !== 'ANALYTICS');
+  const allowedModules = (rbac?.allowedModules || []).filter(
+    (m) => m !== 'ANALYTICS' && !(role === 'STUDENT' && m === 'STUDENT_RECORDS')
+  );
 
   return (
     <Card className="border-white/10 bg-white/[0.03] p-6 space-y-4">

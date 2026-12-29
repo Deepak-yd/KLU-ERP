@@ -21,6 +21,53 @@ public class UserExtendedProfile {
     private User user;
 
     // Personal Information
+    @Column(name = "first_name", length = 80)
+    private String firstName;
+    @Column(name = "middle_name", length = 80)
+    private String middleName;
+    @Column(name = "last_name", length = 80)
+    private String lastName;
+    @Column(name = "admission_date", length = 32)
+    private String admissionDate;
+    @Column(name = "height_cm", length = 24)
+    private String heightCm;
+    @Column(name = "weight_kg", length = 24)
+    private String weightKg;
+    @Column(length = 24)
+    private String regulation;
+    @Column(length = 32)
+    private String program;
+    @Column(name = "mother_maiden_name", length = 120)
+    private String motherMaidenName;
+    @Column(name = "marital_status", length = 32)
+    private String maritalStatus;
+    @Column(name = "identification_mark", length = 200)
+    private String identificationMark;
+    @Column(length = 120)
+    private String disability;
+    @Column(name = "place_of_birth", length = 120)
+    private String placeOfBirth;
+    @Column(name = "tc_status", length = 48)
+    private String tcStatus;
+    @Column(length = 64)
+    private String religion;
+    @Column(name = "major_degree", length = 120)
+    private String majorDegree;
+    @Column(name = "referred_by", length = 120)
+    private String referredBy;
+    @Column(length = 64)
+    private String campus;
+    @Column(name = "admission_type", length = 48)
+    private String admissionType;
+    @Column(name = "hostel_status", length = 48)
+    private String hostelStatus;
+    @Column(name = "current_department", length = 120)
+    private String currentDepartment;
+    @Column(name = "advisor_name", length = 120)
+    private String advisorName;
+    @Column(name = "advisor_email", length = 160)
+    private String advisorEmail;
+
     @Column(length = 32)
     private String gender;
     @Column(name = "date_of_birth", length = 32)

@@ -19,6 +19,9 @@ public class AdmissionApplication {
     @Column(name = "applicant_name", nullable = false)
     private String applicantName;
 
+    @Column(length = 40)
+    private String phone;
+
     @Column(nullable = false)
     private String email;
 
@@ -27,6 +30,15 @@ public class AdmissionApplication {
 
     @Column(name = "admission_year", nullable = false)
     private Integer admissionYear;
+
+    @Column(name = "admission_type", length = 32)
+    private String admissionType; // JEE, 12TH, ENTRANCE_TEST, MANAGEMENT
+
+    @Column(name = "tenth_marks", length = 40)
+    private String tenthMarks;
+
+    @Column(name = "twelfth_marks", length = 40)
+    private String twelfthMarks;
 
     @Column(name = "entrance_score")
     private Double entranceScore;
@@ -37,14 +49,36 @@ public class AdmissionApplication {
     @Column(name = "quota_category")
     private String quotaCategory;
 
+    @Column(name = "registration_fee_amount")
+    private Double registrationFeeAmount;
+
+    @Column(name = "payment_status", length = 32)
+    private String paymentStatus; // PENDING, PAID, FAILED
+
+    @Column(name = "razorpay_order_id", length = 64)
+    private String razorpayOrderId;
+
+    @Column(name = "razorpay_payment_id", length = 64)
+    private String razorpayPaymentId;
+
+    @Column(name = "receipt_no", length = 64)
+    private String receiptNo;
+
     @Column(nullable = false)
-    private String status; // APPLIED, DOCS_VERIFIED, MERIT_APPROVED, FEE_PAID, ENROLLED, REJECTED
+    private String status; // PAYMENT_PENDING, APPLIED, DOCS_VERIFIED, MERIT_APPROVED, FEE_PAID, ENROLLED, REJECTED
 
     @Column(name = "verified_by")
     private String verifiedBy;
 
+    @Column(name = "registered_by", length = 64)
+    private String registeredBy;
+
     @Column(name = "enrolled_student_id")
     private String enrolledStudentId;
+
+    @Builder.Default
+    @Column(name = "onboarding_completed", nullable = false, columnDefinition = "BOOLEAN NOT NULL DEFAULT FALSE")
+    private boolean onboardingCompleted = false;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;

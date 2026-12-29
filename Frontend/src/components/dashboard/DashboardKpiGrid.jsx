@@ -171,6 +171,53 @@ const DashboardKpiGrid = ({ data, loading, can }) => {
     );
   }
 
+  if (role === 'ADMISSION') {
+    const ops = data?.operationsBreakdown || [];
+    const paidCount = ops.find((x) => x.name === 'Fee Paid (15k)')?.count ?? 0;
+    const onboardedCount = ops.find((x) => x.name === 'Onboarded Students')?.count ?? 0;
+    const awaitingCount = ops.find((x) => x.name === 'Awaiting Student Update')?.count ?? 0;
+    return (
+      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <KpiTile
+          icon={GraduationCap}
+          label="Enrolled Students"
+          value={campus?.totalStudents ?? 0}
+          detail="Active student records in ERP"
+          tone="text-sky-400"
+          to={canSee('ADMISSION') ? '/portal/admissions' : null}
+          loading={loading}
+        />
+        <KpiTile
+          icon={Wallet}
+          label="₹15k Registrations Paid"
+          value={paidCount}
+          detail={`INR ${(paidCount * 15000).toLocaleString('en-IN')} collected`}
+          tone="text-emerald-400"
+          to={canSee('ADMISSION') ? '/portal/admissions' : null}
+          loading={loading}
+        />
+        <KpiTile
+          icon={CheckCircle2}
+          label="Onboarded via Link"
+          value={onboardedCount}
+          detail="Profile details & password updated"
+          tone="text-red-400"
+          to={canSee('ADMISSION') ? '/portal/admissions' : null}
+          loading={loading}
+        />
+        <KpiTile
+          icon={ClipboardCheck}
+          label="Awaiting Self-Update"
+          value={awaitingCount}
+          detail="Pending /student-onboarding submission"
+          tone="text-amber-400"
+          to={canSee('ADMISSION') ? '/portal/admissions' : null}
+          loading={loading}
+        />
+      </section>
+    );
+  }
+
   return (
     <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
       <KpiTile

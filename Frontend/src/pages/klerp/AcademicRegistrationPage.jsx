@@ -1,189 +1,322 @@
-import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { ClipboardList, CheckCircle2, Plus, BookOpen } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { CheckCircle2, CreditCard, Lock, RefreshCw } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
-
-const CATALOG_BY_MODE = {
-  'Regular Course Registration': [
-    { code: '24CS3101', title: 'Compiler Design', credits: 4, ltp: '3-0-2', slot: 'A1' },
-    { code: '24CS3102', title: 'Distributed Systems', credits: 4, ltp: '3-1-0', slot: 'B1' },
-    { code: '24AD3105', title: 'Deep Learning Architectures', credits: 3, ltp: '3-0-0', slot: 'C1' },
-  ],
-  'Betterment Course Registration': [
-    { code: '23EC1203', title: 'Basic Electrical & Electronic Circuits', credits: 3, ltp: '3-0-0', slot: 'D1' },
-    { code: '24CS2202', title: 'Computer Networks', credits: 4, ltp: '3-0-2', slot: 'E1' },
-  ],
-  'Fail/ReCourse Registration': [
-    { code: '23MT1001', title: 'Linear Algebra & Calculus', credits: 4, ltp: '3-1-0', slot: 'F1' },
-  ],
-  'Detain Course Registration': [
-    { code: '24CS2101', title: 'Operating Systems', credits: 4, ltp: '3-0-2', slot: 'G1' },
-  ],
-  'Certificate Course Registration': [
-    { code: 'CERT-AWS-01', title: 'AWS Cloud Practitioner Certification', credits: 2, ltp: '2-0-0', slot: 'WEEKEND' },
-    { code: 'CERT-PY-02', title: 'Applied Generative AI with Python', credits: 2, ltp: '2-0-0', slot: 'WEEKEND' },
-  ],
-};
+import PageHeader from '../../components/ui/PageHeader.jsx';
+import Card from '../../components/ui/Card.jsx';
+import RegistrationAccessBanner from '../../components/academic/RegistrationAccessBanner.jsx';
+import UnfilledTimetableGrid from '../../components/academic/UnfilledTimetableGrid.jsx';
+import SemesterCourseCatalog from '../../components/academic/SemesterCourseCatalog.jsx';
 
 const AcademicRegistrationPage = () => {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const mode = searchParams.get('tab') || 'Regular Course Registration';
-  const [registrations, setRegistrations] = useState([]);
-  const [customCourse, setCustomCourse] = useState({ semester: '2026-27 ODD', courseCode: '', credits: 4 });
+  const [semester, setSemester] = useState(() => searchParams.get('semester') || '2026-27 ODD');
+  const [workspace, setWorkspace] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [busyKey, setBusyKey] = useState(null);
+  const [savingRegistration, setSavingRegistration] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
-  const load = async () => {
+  const loadWorkspace = useCallback(async () => {
+    setError('');
     try {
-      const data = await apiFetch('/api/academic/registrations/my').catch(() => []);
-      setRegistrations(Array.isArray(data) ? data : []);
+      const params = new URLSearchParams({ semester, mode });
+      const data = await apiFetch(`/api/academic/registrations/workspace?${params.toString()}`);
+      setWorkspace(data);
     } catch (err) {
-      setError(err.message || 'Unable to load registrations.');
+      setError(err.message || 'Unable to load semester course registration.');
+    } finally {
+      setLoading(false);
     }
-  };
+  }, [semester, mode]);
 
   useEffect(() => {
-    load();
-  }, [mode]);
+    loadWorkspace();
+  }, [loadWorkspace]);
 
-  const registerCourse = async (courseCode, credits) => {
+  const handleModeChange = (nextMode) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', nextMode);
+    setSearchParams(next, { replace: true });
+  };
+
+  const handleRegisterCourse = async (course, chosenSection) => {
     setMessage('');
     setError('');
+    setBusyKey(course.courseCode);
+    const secCode = chosenSection?.sectionCode || 'S11';
     try {
       await apiFetch('/api/academic/registrations', {
         method: 'POST',
-        body: JSON.stringify({ semester: `${customCourse.semester} (${mode})`, courseCode, credits }),
+        body: JSON.stringify({
+          semester,
+          registrationMode: mode,
+          courseCode: course.courseCode,
+          courseName: course.courseName,
+          credits: course.credits,
+          sectionCode: secCode,
+          slotCode: chosenSection?.slotCode || course.slotCode,
+          dayPattern: chosenSection?.dayPattern || course.dayPattern,
+          timeFrame: chosenSection?.timeFrame || course.timeFrame,
+        }),
       });
-      setMessage(`Registered ${courseCode} under ${mode}. Sent to Mentor & Academic Office.`);
-      await load();
+      setMessage(
+        `Added ${course.courseCode} (Section ${secCode}${chosenSection?.facultyName ? ` · ${chosenSection.facultyName}` : ''}) to timetable draft. Click Save Registration when ready.`
+      );
+      await loadWorkspace();
     } catch (err) {
-      setError(err.message || 'Registration failed.');
+      setError(err.message || 'Course registration failed.');
+    } finally {
+      setBusyKey(null);
     }
   };
 
-  const totalCredits = registrations.reduce((sum, r) => sum + (r.credits || 0), 0);
-  const catalog = CATALOG_BY_MODE[mode] || CATALOG_BY_MODE['Regular Course Registration'];
+  const handleDropCourse = async (reg) => {
+    setMessage('');
+    setError('');
+    setBusyKey(reg.id);
+    try {
+      await apiFetch(`/api/academic/registrations/${reg.id}`, { method: 'DELETE' });
+      setMessage(`Removed ${reg.courseCode} from draft and cleared slot ${reg.slotCode || ''}.`);
+      await loadWorkspace();
+    } catch (err) {
+      setError(err.message || 'Unable to remove course.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleSaveRegistration = async () => {
+    setMessage('');
+    setError('');
+    setSavingRegistration(true);
+    try {
+      const updated = await apiFetch('/api/academic/registrations/save', {
+        method: 'POST',
+        body: JSON.stringify({ semester }),
+      });
+      setWorkspace(updated);
+      setMessage(`Semester registration saved in ERP for ${semester} and registration portal locked again.`);
+    } catch (err) {
+      setError(err.message || 'Failed to save semester registration.');
+    } finally {
+      setSavingRegistration(false);
+    }
+  };
+
+  const semesters = workspace?.availableSemesters || ['2026-27 ODD', '2026-27 EVEN', '2027-28 ODD', '2027-28 EVEN'];
+  const contentVisible = Boolean(workspace?.contentVisible);
+  const registrationSaved = Boolean(workspace?.registrationSaved);
+  const dueInr = workspace?.outstandingFeeDue ?? 0;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-widest text-red-500">Academic Registration</p>
-          <h1 className="text-3xl font-black tracking-tight text-white">{mode}</h1>
-          <p className="text-sm text-slate-400">CBCS course selection · Workflow W2 (Student → Mentor → Academic Office)</p>
-        </div>
-        <div className="flex gap-3">
-          <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2 text-center">
-            <div className="text-[10px] uppercase tracking-widest text-slate-400">Registered Credits</div>
-            <div className="text-xl font-black text-white">{totalCredits} / 24</div>
-          </div>
-        </div>
-      </div>
+    <div className="space-y-6 pb-12">
+      <PageHeader
+        eyebrow="Academic Registration"
+        title={contentVisible ? mode.replace(' Registration', '') : 'Course'}
+        accent="Registration."
+        subtitle={
+          contentVisible
+            ? 'Select courses and sections below, verify your timetable slots, and click Save Registration to update ERP and lock the registration window.'
+            : registrationSaved
+              ? `Course registration for ${semester} is saved in ERP and locked. View your saved courses in Time Tables or Courses & Subjects.`
+              : 'Faculty fee verification clearance is required before viewing and registering semester courses.'
+        }
+        actions={
+          <button
+            type="button"
+            onClick={loadWorkspace}
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-3.5 py-2 text-xs font-black uppercase tracking-wider text-slate-200"
+          >
+            <RefreshCw size={14} /> Refresh
+          </button>
+        }
+      />
 
-      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 space-y-2">
-        <div className="flex justify-between text-xs font-bold text-slate-300">
-          <span>Credit Bucket Progress</span>
-          <span>{totalCredits} / 24 Credits</span>
+      {error && (
+        <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          {error}
         </div>
-        <div className="h-2.5 w-full rounded-full bg-black/50 overflow-hidden flex">
-          <div className="bg-red-600 transition-all" style={{ width: `${Math.min(100, (totalCredits / 24) * 100)}%` }} />
-        </div>
-      </div>
-
-      {error && <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</div>}
+      )}
       {message && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4" /> {message}
+        <div role="status" className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
+          <CheckCircle2 className="w-4 h-4 flex-shrink-0" /> {message}
         </div>
       )}
 
-      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 space-y-4">
-        <div className="flex items-center gap-2 text-sm font-bold text-white">
-          <BookOpen className="w-4 h-4 text-red-500" />
-          <span>Available Courses for {mode}</span>
+      {loading && !workspace ? (
+        <div className="space-y-5 animate-pulse">
+          <div className="h-44 rounded-2xl border border-white/10 bg-white/[0.04]" />
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-300">
-            <thead className="border-b border-white/10 text-[11px] uppercase text-slate-400">
-              <tr>
-                <th className="py-2 pr-4">Course Code</th>
-                <th className="py-2 pr-4">Course Title</th>
-                <th className="py-2 pr-4">L-T-P</th>
-                <th className="py-2 pr-4">Credits</th>
-                <th className="py-2 pr-4">Slot</th>
-                <th className="py-2 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {catalog.map((c) => (
-                <tr key={c.code} className="border-b border-white/5">
-                  <td className="py-3 pr-4 font-bold text-white">{c.code}</td>
-                  <td className="py-3 pr-4">{c.title}</td>
-                  <td className="py-3 pr-4">{c.ltp}</td>
-                  <td className="py-3 pr-4">{c.credits}</td>
-                  <td className="py-3 pr-4">{c.slot}</td>
-                  <td className="py-3 text-right">
-                    <button
-                      type="button"
-                      onClick={() => registerCourse(c.code, c.credits)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-red-600 hover:bg-red-700 px-3 py-1.5 text-xs font-semibold text-white"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> Register
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      ) : !contentVisible ? (
+        <Card className={`${registrationSaved ? 'border-emerald-500/35' : 'border-amber-500/30'} bg-white/[0.03] p-8 sm:p-10 max-w-2xl mx-auto text-center space-y-6`}>
+          <div className={`mx-auto flex h-16 w-16 items-center justify-center rounded-3xl border ${
+            registrationSaved
+              ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+              : 'border-amber-500/30 bg-amber-500/15 text-amber-400'
+          }`}>
+            <Lock size={28} aria-hidden="true" />
+          </div>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            registerCourse(customCourse.courseCode.trim(), Number(customCourse.credits));
-            setCustomCourse({ ...customCourse, courseCode: '' });
-          }}
-          className="pt-3 border-t border-white/10 flex flex-wrap gap-2 items-center"
-        >
-          <input
-            type="text"
-            required
-            placeholder="Or enter custom Course Code"
-            value={customCourse.courseCode}
-            onChange={(e) => setCustomCourse({ ...customCourse, courseCode: e.target.value })}
-            className="rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-xs text-white"
-          />
-          <input
-            type="number"
-            min="1"
-            max="6"
-            value={customCourse.credits}
-            onChange={(e) => setCustomCourse({ ...customCourse, credits: e.target.value })}
-            className="w-24 rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-xs text-white"
-          />
-          <button type="submit" className="rounded-lg bg-white/10 hover:bg-white/20 px-4 py-2 text-xs font-semibold text-white">
-            Add Course
-          </button>
-        </form>
-      </div>
+          <div className="space-y-2">
+            <p className={`text-[10px] font-black uppercase tracking-[0.25em] ${registrationSaved ? 'text-emerald-400' : 'text-red-400'}`}>
+              {registrationSaved ? 'Saved & Locked in ERP' : 'Faculty Fee Verification Required'}
+            </p>
+            <h2 className="text-xl sm:text-2xl font-black text-white">
+              {registrationSaved
+                ? `Course Registration Locked (${semester})`
+                : 'Contact Faculty for Fee Verification'}
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-lg mx-auto">
+              {registrationSaved ? (
+                <>
+                  Your course &amp; section selections for <strong className="text-white">{semester}</strong> have been saved to ERP and the registration window is now locked again.
+                  View your schedule and subjects in <strong className="text-white">Time Tables</strong> or <strong className="text-white">Courses &amp; Subjects</strong>. To make changes, ask your Faculty Advisor to deregister courses and re-open registration.
+                </>
+              ) : (
+                <>
+                  Course registration content, section selection, and timetable slots will only appear after you clear all fee dues and your Faculty Advisor grants registration access for <strong className="text-white">{semester}</strong>.
+                </>
+              )}
+            </p>
+          </div>
 
-      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 space-y-3">
-        <div className="flex items-center gap-2 text-sm font-bold text-white">
-          <ClipboardList className="w-4 h-4 text-red-500" />
-          <span>My Submitted Registrations ({registrations.length})</span>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-          {registrations.map((r) => (
-            <div key={r.id} className="rounded-xl border border-white/10 bg-black/30 px-4 py-3 text-xs flex items-center justify-between">
-              <div>
-                <div className="font-bold text-white">{r.courseCode} · {r.credits} Credits</div>
-                <div className="text-slate-400">{r.semester}</div>
-              </div>
-              <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 font-semibold text-amber-300">{r.status}</span>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <label className="flex items-center gap-2 text-xs">
+              <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Semester:</span>
+              <select
+                value={semester}
+                onChange={(e) => setSemester(e.target.value)}
+                className="rounded-xl border border-white/15 bg-black/40 px-3.5 py-2 text-xs font-bold text-white outline-none focus:border-red-500"
+              >
+                {semesters.map((sem) => (
+                  <option key={sem} value={sem} className="bg-[#101015]">
+                    {sem}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          {registrationSaved ? (
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <Link
+                to="/portal/klerp/timetable"
+                className="inline-flex items-center gap-2 rounded-xl bg-red-600 hover:bg-red-700 px-5 py-2.5 text-xs font-black uppercase tracking-wider text-white"
+              >
+                View Class Time Table
+              </Link>
+              <Link
+                to="/portal/lms/courses"
+                className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-5 py-2.5 text-xs font-black uppercase tracking-wider text-white"
+              >
+                View Courses &amp; Subjects
+              </Link>
             </div>
-          ))}
-        </div>
-      </div>
+          ) : (
+            <div className="rounded-2xl border border-white/10 bg-black/30 p-4 flex flex-wrap items-center justify-between gap-3 text-left text-xs">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Current Fee Balance</p>
+                <p className={`mt-1 text-base font-black ${dueInr > 0 ? 'text-red-400' : 'text-emerald-400'}`}>
+                  {dueInr > 0 ? `INR ${Number(dueInr).toLocaleString('en-IN')} Due` : 'INR 0 · Dues Cleared'}
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  {dueInr > 0
+                    ? 'Clear all pending dues first via Razorpay before contacting Faculty.'
+                    : 'Dues cleared. Contact your Faculty Advisor (Student Information -> Student Fee Verification).'}
+                </p>
+              </div>
+              {dueInr > 0 && (
+                <Link
+                  to="/portal/finance/fees"
+                  className="inline-flex items-center gap-2 rounded-xl bg-red-600 hover:bg-red-700 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white"
+                >
+                  <CreditCard size={14} /> Clear Fee Dues
+                </Link>
+              )}
+            </div>
+          )}
+        </Card>
+      ) : (
+        <>
+          <RegistrationAccessBanner
+            workspace={workspace}
+            semester={semester}
+            mode={mode}
+            savingRegistration={savingRegistration}
+            onChangeSemester={setSemester}
+            onChangeMode={handleModeChange}
+            onSaveRegistration={handleSaveRegistration}
+          />
+
+          <UnfilledTimetableGrid
+            semester={semester}
+            slots={workspace?.timetableSlots || []}
+            registrations={workspace?.registrations || []}
+            canModify={Boolean(workspace?.canModify)}
+            busyId={busyKey}
+            onDropCourse={handleDropCourse}
+          />
+
+          {workspace?.registrationSaved ? (
+            <Card className="border-white/10 bg-white/[0.03] p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+                <h2 className="text-sm font-black uppercase tracking-widest text-white">
+                  Saved Semester Courses ({workspace.registrations?.length || 0})
+                </h2>
+                <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-3 py-1 text-[10px] font-black uppercase text-emerald-300">
+                  Saved &amp; Locked in ERP
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-white/10 text-[10px] uppercase tracking-wider text-slate-400">
+                      <th className="py-2.5 pr-4">Course Code</th>
+                      <th className="py-2.5 pr-4">Course Name</th>
+                      <th className="py-2.5 pr-4">Credits</th>
+                      <th className="py-2.5 pr-4">Slot &amp; Schedule</th>
+                      <th className="py-2.5 pr-4">Room</th>
+                      <th className="py-2.5">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5">
+                    {(workspace.registrations || []).map((r) => (
+                      <tr key={r.id}>
+                        <td className="py-3 pr-4 font-mono font-black text-red-400">{r.courseCode}</td>
+                        <td className="py-3 pr-4 font-bold text-white">{r.courseName || r.courseCode}</td>
+                        <td className="py-3 pr-4 font-black text-white">{r.credits}</td>
+                        <td className="py-3 pr-4 text-slate-300">
+                          Slot {r.slotCode} · {r.dayPattern} {r.timeFrame}
+                        </td>
+                        <td className="py-3 pr-4 text-slate-400">{r.room || '—'}</td>
+                        <td className="py-3">
+                          <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-black uppercase text-emerald-300">
+                            {r.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          ) : (
+            <SemesterCourseCatalog
+              semester={semester}
+              mode={mode}
+              offerings={workspace?.offerings || []}
+              registrations={workspace?.registrations || []}
+              canRegister={Boolean(workspace?.canModify)}
+              busyCode={busyKey}
+              onRegister={handleRegisterCourse}
+              onDrop={handleDropCourse}
+            />
+          )}
+        </>
+      )}
     </div>
   );
 };

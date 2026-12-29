@@ -3,11 +3,10 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { Analytics } from '@vercel/analytics/react';
 import Login from './pages/Login.jsx';
 import DashboardLayout from './layouts/DashboardLayout.jsx';
-import StudentAcademic from './pages/student/Academic';
-import StudentAttendance from './pages/student/Attendance';
-import StudentResults from './pages/student/Results.jsx';
 import StudentDirectory from './pages/student/StudentDirectory.jsx';
 import HostelRequestPage from './pages/student/HostelRequestPage.jsx';
+import StudentAttendance from './pages/student/Attendance';
+import StudentResults from './pages/student/Results.jsx';
 import AttendanceRosterPage from './pages/faculty/AttendanceRosterPage.jsx';
 import MarksLedgerPage from './pages/faculty/MarksLedgerPage.jsx';
 import LmsMaterialsViewPage from './pages/lms/LmsMaterialsViewPage.jsx';
@@ -37,8 +36,10 @@ import DashboardPage from './pages/DashboardPage.jsx';
 import WorkflowsHub from './pages/WorkflowsHub.jsx';
 import ExamHub from './pages/academic/ExamHub.jsx';
 import AdmissionsFinanceHr from './pages/operations/AdmissionsFinanceHr.jsx';
+import AdmissionsPage from './pages/operations/AdmissionsPage.jsx';
 import CampusServicesHub from './pages/operations/CampusServicesHub.jsx';
 import SpecializedPortals from './pages/operations/SpecializedPortals.jsx';
+import StudentOnboarding from './pages/StudentOnboarding.jsx';
 import KlerpModulePage from './pages/klerp/KlerpModulePage.jsx';
 import AcademicRegistrationPage from './pages/klerp/AcademicRegistrationPage.jsx';
 import CounsellingDiaryPage from './pages/klerp/CounsellingDiaryPage.jsx';
@@ -72,6 +73,7 @@ function App() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/student-onboarding" element={<StudentOnboarding />} />
           <Route path="/register" element={<Navigate to="/login" replace />} />
           <Route path="/forgot-password" element={<PasswordReset />} />
           <Route path="/reset-password" element={<PasswordReset />} />
@@ -83,6 +85,7 @@ function App() {
             <Route path="analytics" element={<DashboardPage />} />
             <Route path="workflows" element={<WorkflowsHub />} />
             <Route path="exams" element={<ExamHub />} />
+            <Route path="admissions" element={<AdmissionsPage />} />
             <Route path="operations" element={<AdmissionsFinanceHr />} />
             <Route path="finance/fees" element={<FeePaymentsPage />} />
             <Route path="services" element={<CampusServicesHub />} />
@@ -106,7 +109,7 @@ function App() {
             <Route path="klerp/:moduleKey" element={<KlerpModulePage />} />
             <Route path="profile" element={<Profile />} />
             <Route path="student-records" element={<StudentDirectory />} />
-            <Route path="student/academic" element={<StudentAcademic />} />
+            <Route path="student/academic" element={<Navigate to="/portal/lms/courses" replace />} />
             <Route path="student/attendance" element={<StudentAttendance />} />
             <Route path="student/results" element={<StudentResults />} />
             <Route path="student/hostel" element={<HostelRequestPage />} />

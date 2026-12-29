@@ -1,8 +1,26 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Award, FileSpreadsheet, FileText, GraduationCap } from 'lucide-react';
 import Card from '../ui/Card.jsx';
+import StudentCgpaSummaryCard from '../academic/StudentCgpaSummaryCard.jsx';
+import { apiFetch } from '../../utils/api.js';
+import { buildTermLabel, matchesYearAndSemester } from '../../utils/academicTerm.js';
 
 const StudentMarksView = ({ dossier, mode = 'end-exam', academicYear, semester }) => {
+  const [cgpaSummary, setCgpaSummary] = useState(null);
+  const institutionalId = dossier?.student?.institutionalId;
+
+  useEffect(() => {
+    if (mode !== 'cgpa' || !institutionalId) {
+      setCgpaSummary(null);
+      return;
+    }
+    const params = new URLSearchParams({ studentInstitutionalId: institutionalId });
+    if (academicYear) params.set('academicYear', academicYear);
+    if (semester) params.set('semester', semester);
+    apiFetch(`/api/academic/cgpa-summary?${params.toString()}`)
+      .then((res) => setCgpaSummary(res))
+      .catch(() => setCgpaSummary(null));
+  }, [mode, institutionalId, academicYear, semester]);
   if (!dossier?.student) {
     return (
       <Card className="border-white/10 bg-white/[0.03] p-8 text-center text-xs text-slate-400">
@@ -12,7 +30,10 @@ const StudentMarksView = ({ dossier, mode = 'end-exam', academicYear, semester }
   }
 
   const s = dossier.student;
-  const marks = Array.isArray(dossier.marks) ? dossier.marks : [];
+  const allMarks = Array.isArray(dossier.marks) ? dossier.marks : [];
+  const marks = allMarks.filter((m) =>
+    matchesYearAndSemester(m.semester || '2026-27 ODD', academicYear, semester)
+  );
 
   if (mode === 'cgpa') {
     const avgMarks = marks.length > 0
@@ -76,6 +97,12 @@ const StudentMarksView = ({ dossier, mode = 'end-exam', academicYear, semester }
             </div>
           )}
         </Card>
+        {cgpaSummary && (
+          <StudentCgpaSummaryCard
+            summary={cgpaSummary}
+            termLabel={buildTermLabel(academicYear || 'All Years', semester || 'All Semesters')}
+          />
+        )}
       </div>
     );
   }

@@ -1,5 +1,7 @@
 package com.nexus.backend.dto;
 
+import com.nexus.backend.academic.CourseRegistration;
+
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -16,7 +18,8 @@ public record StudentDossierResponse(
         List<ProfileResponse.GatePassSummary> hostelPasses,
         List<ProfileResponse.DisciplineIssueView> disciplineIssues,
         List<TimeSlotView> timetable,
-        List<EnrollmentView> enrollments
+        List<EnrollmentView> enrollments,
+        List<CourseRegistration> courseRegistrations
 ) {
     public record FeeLedgerView(
             Long id,

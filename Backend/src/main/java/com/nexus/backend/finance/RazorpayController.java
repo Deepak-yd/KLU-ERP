@@ -1,5 +1,7 @@
 package com.nexus.backend.finance;
 
+import com.nexus.backend.academic.SemesterCourseRegistrationService;
+import com.nexus.backend.klerp.KlerpPortalCatalog;
 import com.nexus.backend.model.ErpModule;
 import com.nexus.backend.model.PermissionAction;
 import com.nexus.backend.model.User;
@@ -30,14 +32,28 @@ public class RazorpayController {
 
     @GetMapping("/transactions")
     @PreAuthorize("isAuthenticated()")
-    public List<PaymentTransaction> listTransactions(@AuthenticationPrincipal UserDetails userDetails) {
+    public List<PaymentTransaction> listTransactions(
+            @RequestParam(required = false) String academicYear,
+            @RequestParam(required = false) String semester,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
         User user = userRepository.findByUsername(userDetails.getUsername())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found."));
-        return razorpayService.listTransactions(user);
+        boolean allY = academicYear == null || academicYear.isBlank() || "All Years".equalsIgnoreCase(academicYear.trim());
+        boolean allS = semester == null || semester.isBlank() || "All Semesters".equalsIgnoreCase(semester.trim());
+        return razorpayService.listTransactions(user).stream()
+                .peek(tx -> {
+                    if (tx.getSemester() == null || tx.getSemester().isBlank()) {
+                        tx.setSemester("2026-27 ODD");
+                    }
+                })
+                .filter(tx -> (allY && allS) || com.nexus.backend.academic.SemesterCourseRegistrationService
+                        .matchesYearAndSemester(tx.getSemester(), academicYear, semester))
+                .toList();
     }
 
     @PostMapping("/create-order")
-    @PreAuthorize("hasAnyRole('STUDENT', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('STUDENT', 'ADMIN', 'ADMISSION')")
     public RazorpayService.CreateOrderResult createOrder(
             @RequestBody CreateOrderRequest request,
             @AuthenticationPrincipal UserDetails userDetails
@@ -51,7 +67,53 @@ public class RazorpayController {
             @RequestBody QuickOrderRequest request,
             @AuthenticationPrincipal UserDetails userDetails
     ) {
-        return razorpayService.createQuickOrder(request.feeHead(), request.amount(), userDetails.getUsername());
+        return razorpayService.createQuickOrder(request.feeHead(), request.amount(), request.semester(), userDetails.getUsername());
+    }
+
+    /**
+     * KL ERP make_payment Place Order endpoint supporting child payment items, study year, bank/gateway selection, and INR verification.
+     */
+    @PostMapping("/place-order")
+    @PreAuthorize("hasAnyRole('STUDENT', 'ADMIN', 'ADMISSION')")
+    public Map<String, Object> placeKlerpOrder(
+            @RequestBody PlaceOrderRequest request,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        if (request == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment order details are required.");
+        }
+        String currency = request.currency() == null || request.currency().isBlank() ? "INR" : request.currency().trim().toUpperCase();
+        if (!"INR".equals(currency)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only INR currency is supported for KL ERP online payments.");
+        }
+        KlerpPortalCatalog.FeePaymentChildItemSpec childSpec = request.childId() != null
+                ? KlerpPortalCatalog.findPaymentChildItem(request.childId())
+                : null;
+        double payable = childSpec != null && !childSpec.variableAmount() && childSpec.fixedAmount() != null
+                ? childSpec.fixedAmount()
+                : (request.amount() == null ? 0.0 : request.amount());
+        if (payable <= 0.0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payable amount must be greater than zero.");
+        }
+        String resolvedHead = childSpec != null
+                ? childSpec.label().toUpperCase()
+                : (request.feeHead() == null || request.feeHead().isBlank() ? "OTHER FEES" : request.feeHead().trim().toUpperCase());
+        String resolvedSem = SemesterCourseRegistrationService.resolveCanonicalSemester(request.academicYear(), request.semester());
+        if (resolvedSem == null) {
+            resolvedSem = "2026-27 ODD";
+        }
+        RazorpayService.CreateOrderResult order = razorpayService.createQuickOrder(
+                resolvedHead, payable, resolvedSem, userDetails.getUsername()
+        );
+        return Map.of(
+                "order", order,
+                "childItem", childSpec == null ? resolvedHead : childSpec.label(),
+                "bankCode", request.bankCode() == null || request.bankCode().isBlank() ? "RAZORPAY" : request.bankCode().trim().toUpperCase(),
+                "academicYear", SemesterCourseRegistrationService.parseAcademicYear(resolvedSem),
+                "semester", SemesterCourseRegistrationService.parseSemesterTerm(resolvedSem),
+                "studyYear", request.studyYear() == null ? 1 : request.studyYear(),
+                "currency", currency
+        );
     }
 
     @PostMapping("/fail")
@@ -74,8 +136,20 @@ public class RazorpayController {
         return razorpayService.getReceiptByNo(receiptNo, user);
     }
 
+    @GetMapping("/verify-status")
+    @PreAuthorize("isAuthenticated()")
+    public List<RazorpayService.PaymentStatusVerification> verifyPaymentStatus(
+            @RequestParam(required = false) String orderId,
+            @RequestParam(required = false) String receiptNo,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        User user = userRepository.findByUsername(userDetails.getUsername())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found."));
+        return razorpayService.verifyPaymentStatus(orderId, receiptNo, user);
+    }
+
     @PostMapping("/verify")
-    @PreAuthorize("hasAnyRole('STUDENT', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('STUDENT', 'ADMIN', 'ADMISSION')")
     public PaymentTransaction verifyPayment(
             @RequestBody VerifyPaymentRequest request,
             @AuthenticationPrincipal UserDetails userDetails
@@ -115,7 +189,19 @@ public class RazorpayController {
     }
 
     public record CreateOrderRequest(Long demandId) {}
-    public record QuickOrderRequest(String feeHead, Double amount) {}
+    public record QuickOrderRequest(String feeHead, Double amount, String semester) {}
+    public record PlaceOrderRequest(
+            String feeHead,
+            Integer childId,
+            String academicYear,
+            Integer studyYear,
+            String semester,
+            String email,
+            String phone,
+            String currency,
+            Double amount,
+            String bankCode
+    ) {}
     public record FailPaymentRequest(String orderId, String reason) {}
     public record VerifyPaymentRequest(String razorpayOrderId, String razorpayPaymentId, String razorpaySignature) {}
     public record SimulateRequest(String orderId, String paymentId) {}

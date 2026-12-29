@@ -1,19 +1,34 @@
 package com.nexus.backend.workflow;
 
+import com.nexus.backend.academic.CourseRegistration;
+import com.nexus.backend.academic.CourseRegistrationRepository;
+import com.nexus.backend.controller.WorkflowController;
 import com.nexus.backend.events.DomainEventOutbox;
 import com.nexus.backend.events.DomainEventOutboxRepository;
 import com.nexus.backend.events.DomainEventType;
 import com.nexus.backend.events.EventBusService;
 import com.nexus.backend.events.EventOutboxStatus;
+import com.nexus.backend.finance.FeeLedger;
+import com.nexus.backend.finance.FeeLedgerRepository;
+import com.nexus.backend.klerp.NoDueClearance;
+import com.nexus.backend.klerp.NoDueClearanceRepository;
 import com.nexus.backend.model.ErpModule;
 import com.nexus.backend.model.Role;
+import com.nexus.backend.model.Student;
 import com.nexus.backend.model.User;
 import com.nexus.backend.rbac.AuditService;
 import com.nexus.backend.rbac.SegregationOfDutyService;
 import com.nexus.backend.repository.DutyTagAssignmentRepository;
+import com.nexus.backend.repository.MarkRepository;
+import com.nexus.backend.repository.StudentRepository;
+import com.nexus.backend.repository.UserRepository;
+import com.nexus.backend.services.HostelGatePassRepository;
+import com.nexus.backend.services.LibraryBookRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
@@ -124,5 +139,55 @@ class WorkflowAndEventBusTest {
         when(outboxRepo.findById(1L)).thenReturn(Optional.of(entry));
         DomainEventOutbox dead = bus.retryDeadLetter(1L);
         assertEquals(EventOutboxStatus.DEAD_LETTER, dead.getStatus());
+    }
+
+    @Test
+    void universityLifecycleConnectsStudentStagesFromAdmissionToNodue() {
+        UserRepository userRepo = mock(UserRepository.class);
+        StudentRepository studentRepo = mock(StudentRepository.class);
+        CourseRegistrationRepository regRepo = mock(CourseRegistrationRepository.class);
+        FeeLedgerRepository feeRepo = mock(FeeLedgerRepository.class);
+        NoDueClearanceRepository ndRepo = mock(NoDueClearanceRepository.class);
+        WorkflowInstanceRepository wfRepo = mock(WorkflowInstanceRepository.class);
+
+        User studentUser = User.builder().id(10L).username("2400031114").role(Role.STUDENT).hostelBlock("Himalaya").build();
+        Student student = Student.builder().id(1L).institutionalId("2400031114").branch("CSE").attendancePercentage(86).cgpa(8.9).user(studentUser).build();
+
+        when(userRepo.findByUsername("2400031114")).thenReturn(Optional.of(studentUser));
+        when(studentRepo.findByUser(studentUser)).thenReturn(Optional.of(student));
+        when(feeRepo.findByStudentIdOrderByCreatedAtDesc("2400031114")).thenReturn(List.of(
+                FeeLedger.builder().id(1L).studentId("2400031114").amount(50000.0).paidAmount(50000.0).status("PAID").build()
+        ));
+        when(regRepo.findByStudentUsernameOrderByCreatedAtDesc("2400031114")).thenReturn(List.of(
+                CourseRegistration.builder().id(1L).courseCode("24CS2101").status("SAVED").build()
+        ));
+        when(ndRepo.findByStudentUsername("2400031114")).thenReturn(Optional.of(
+                NoDueClearance.builder().studentUsername("2400031114").departmentCleared(true).libraryCleared(true).status("PARTIAL").build()
+        ));
+        when(wfRepo.findByCurrentApproverRoleAndStatusInOrderByUpdatedAtDesc(eq(Role.STUDENT), anyList())).thenReturn(List.of());
+
+        WorkflowController controller = new WorkflowController(
+                mock(WorkflowDefinitionRegistry.class), mock(WorkflowService.class), wfRepo,
+                mock(WorkflowHistoryRepository.class), mock(DomainEventOutboxRepository.class),
+                mock(EventBusService.class), userRepo
+        );
+        ReflectionTestUtils.setField(controller, "studentRepository", studentRepo);
+        ReflectionTestUtils.setField(controller, "courseRegistrationRepository", regRepo);
+        ReflectionTestUtils.setField(controller, "feeLedgerRepository", feeRepo);
+        ReflectionTestUtils.setField(controller, "noDueClearanceRepository", ndRepo);
+        ReflectionTestUtils.setField(controller, "markRepository", mock(MarkRepository.class));
+        ReflectionTestUtils.setField(controller, "libraryBookRepository", mock(LibraryBookRepository.class));
+        ReflectionTestUtils.setField(controller, "gatePassRepository", mock(HostelGatePassRepository.class));
+
+        UserDetails principal = org.springframework.security.core.userdetails.User
+                .withUsername("2400031114").password("x").roles("STUDENT").build();
+        WorkflowController.UniversityLifecycleResponse resp = controller.getUniversityLifecycle(principal);
+
+        assertEquals("STUDENT", resp.role());
+        assertEquals(8, resp.stages().size());
+        assertEquals("CLEARED", resp.stages().get(1).status());
+        assertEquals("COMPLETED", resp.stages().get(2).status());
+        assertEquals("ELIGIBLE", resp.stages().get(5).status());
+        assertTrue(resp.stages().get(7).summary().contains("2/6"));
     }
 }

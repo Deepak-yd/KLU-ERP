@@ -1,5 +1,10 @@
 package com.nexus.backend.analytics;
 
+import com.nexus.backend.academic.CourseRegistration;
+import com.nexus.backend.academic.CourseRegistrationRepository;
+import com.nexus.backend.academic.SemesterCourseRegistrationService;
+import com.nexus.backend.admissions.AdmissionApplication;
+import com.nexus.backend.admissions.AdmissionApplicationRepository;
 import com.nexus.backend.dto.AnalyticsResponse;
 import com.nexus.backend.model.*;
 import com.nexus.backend.repository.*;
@@ -31,6 +36,12 @@ public class AnalyticsService {
     private final MaintenanceTicketRepository ticketRepository;
     private final AccessPackageRepository packageRepository;
     private final FacultyRepository facultyRepository;
+
+    @Autowired(required = false)
+    private CourseRegistrationRepository registrationRepository;
+
+    @Autowired(required = false)
+    private AdmissionApplicationRepository admissionRepository;
 
     public AnalyticsService(
             AttendanceRepository attendanceRepository,
@@ -111,11 +122,11 @@ public class AnalyticsService {
             studentIds.add(s.getId());
         }
 
-        List<Mark> visibleMarks = role == Role.WARDEN ? List.of() : markRepository.findAll().stream()
+        List<Mark> visibleMarks = (role == Role.WARDEN || role == Role.ADMISSION) ? List.of() : markRepository.findAll().stream()
                 .filter(mark -> mark.getStudent() != null && studentIds.contains(mark.getStudent().getId()))
                 .filter(mark -> mark.getSubject() != null && mark.getMarks() != null)
                 .toList();
-        List<Attendance> visibleAttendance = role == Role.WARDEN ? List.of() : attendanceRepository.findAll().stream()
+        List<Attendance> visibleAttendance = (role == Role.WARDEN || role == Role.ADMISSION) ? List.of() : attendanceRepository.findAll().stream()
                 .filter(item -> item.getStudent() != null && studentIds.contains(item.getStudent().getId()))
                 .filter(item -> item.getSubject() != null && item.getStatus() != null && item.getDate() != null)
                 .toList();
@@ -153,7 +164,9 @@ public class AnalyticsService {
 
         int displayedSubjects = subjectMetrics.isEmpty() ? courseMetrics.size() : subjectMetrics.size();
         List<String> insights = buildInsights(role, subjectMetrics, averageMark, attendanceRate, campus, courseMetrics, facultyMetrics);
-        String scope = role == Role.STUDENT ? "PERSONAL" : (role == Role.FACULTY ? "DEPARTMENT" : "COHORT");
+        String scope = role == Role.STUDENT ? "PERSONAL"
+                : (role == Role.FACULTY ? "DEPARTMENT"
+                : (role == Role.ADMISSION ? "ADMISSIONS" : "COHORT"));
         int learnerCount = scopedStudents.size();
 
         return new AnalyticsResponse(
@@ -304,7 +317,7 @@ public class AnalyticsService {
             String dept,
             List<Student> scopedStudents
     ) {
-        if (role == Role.WARDEN || courseRepository == null) return List.of();
+        if (role == Role.WARDEN || role == Role.ADMISSION || courseRepository == null) return List.of();
         List<Course> allCourses = courseRepository.findAll();
         if (allCourses.isEmpty()) return List.of();
 
@@ -313,6 +326,7 @@ public class AnalyticsService {
         List<Assignment> assignments = assignmentRepository == null ? List.of() : assignmentRepository.findAll();
 
         List<Course> filteredCourses = allCourses;
+        List<CourseRegistration> studentSavedRegs = List.of();
         if (role == Role.STUDENT) {
             Set<Long> myIds = scopedStudents.stream().map(Student::getId).collect(java.util.stream.Collectors.toSet());
             Set<Long> enrolledIds = new HashSet<>();
@@ -323,6 +337,19 @@ public class AnalyticsService {
                     .map(Student::getCourse)
                     .filter(Objects::nonNull)
                     .forEach(c -> enrolledIds.add(c.getId()));
+            if (registrationRepository != null) {
+                studentSavedRegs = registrationRepository.findByStudentUsernameOrderByCreatedAtDesc(user.getUsername()).stream()
+                        .filter(r -> SemesterCourseRegistrationService.isSavedStatus(r.getStatus()))
+                        .toList();
+                Set<String> savedNames = studentSavedRegs.stream()
+                        .map(CourseRegistration::getCourseName)
+                        .filter(Objects::nonNull)
+                        .map(s -> s.toLowerCase(Locale.ROOT))
+                        .collect(java.util.stream.Collectors.toSet());
+                allCourses.stream()
+                        .filter(c -> c.getName() != null && savedNames.contains(c.getName().toLowerCase(Locale.ROOT)))
+                        .forEach(c -> enrolledIds.add(c.getId()));
+            }
             filteredCourses = allCourses.stream().filter(c -> enrolledIds.contains(c.getId())).toList();
         } else if (role == Role.FACULTY) {
             Set<Long> authoredCourseIds = new HashSet<>();
@@ -376,8 +403,21 @@ public class AnalyticsService {
                     new AnalyticsResponse.CategoryCount("Students", users.stream().filter(u -> u.getRole() == Role.STUDENT).count()),
                     new AnalyticsResponse.CategoryCount("Faculty", users.stream().filter(u -> u.getRole() == Role.FACULTY).count()),
                     new AnalyticsResponse.CategoryCount("Wardens", users.stream().filter(u -> u.getRole() == Role.WARDEN).count()),
+                    new AnalyticsResponse.CategoryCount("Admissions", users.stream().filter(u -> u.getRole() == Role.ADMISSION).count()),
                     new AnalyticsResponse.CategoryCount("Admins", users.stream().filter(u -> u.getRole() == Role.ADMIN).count())
             );
+        }
+        if (role == Role.ADMISSION) {
+            List<AdmissionApplication> apps = admissionRepository == null ? List.of() : admissionRepository.findAll();
+            Map<String, Long> byDept = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            for (AdmissionApplication app : apps) {
+                if (app.getDepartment() != null && !app.getDepartment().isBlank()) {
+                    byDept.merge(app.getDepartment().trim(), 1L, Long::sum);
+                }
+            }
+            return byDept.entrySet().stream()
+                    .map(e -> new AnalyticsResponse.CategoryCount(e.getKey(), e.getValue()))
+                    .toList();
         }
         if (role == Role.WARDEN) {
             Map<String, Long> byBlock = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
@@ -397,6 +437,21 @@ public class AnalyticsService {
     private List<AnalyticsResponse.CategoryCount> buildOperationsBreakdown(Role role, String username) {
         if (role == Role.FACULTY) {
             return List.of();
+        }
+        if (role == Role.ADMISSION) {
+            List<AdmissionApplication> apps = admissionRepository == null ? List.of() : admissionRepository.findAll();
+            long paid = apps.stream().filter(a -> "PAID".equalsIgnoreCase(a.getPaymentStatus())).count();
+            long pendingPay = apps.stream().filter(a -> !"PAID".equalsIgnoreCase(a.getPaymentStatus())).count();
+            long onboarded = apps.stream().filter(AdmissionApplication::isOnboardingCompleted).count();
+            long awaitingOnboard = apps.stream()
+                    .filter(a -> a.getEnrolledStudentId() != null && !a.isOnboardingCompleted())
+                    .count();
+            return List.of(
+                    new AnalyticsResponse.CategoryCount("Fee Paid (15k)", paid),
+                    new AnalyticsResponse.CategoryCount("Payment Pending", pendingPay),
+                    new AnalyticsResponse.CategoryCount("Onboarded Students", onboarded),
+                    new AnalyticsResponse.CategoryCount("Awaiting Student Update", awaitingOnboard)
+            );
         }
         List<HostelGatePass> passes = gatePassRepository == null ? List.of() : gatePassRepository.findAll();
         List<MaintenanceTicket> tickets = ticketRepository == null ? List.of() : ticketRepository.findAll();
@@ -428,6 +483,19 @@ public class AnalyticsService {
             List<AnalyticsResponse.CourseMetric> courseMetrics
     ) {
         List<AnalyticsResponse.ActivityItem> feed = new ArrayList<>();
+
+        if (role == Role.ADMISSION && admissionRepository != null) {
+            admissionRepository.findAllByOrderByCreatedAtDesc().stream()
+                    .limit(6)
+                    .forEach(app -> feed.add(new AnalyticsResponse.ActivityItem(
+                            "ADMISSION",
+                            app.getEnrolledStudentId() != null ? app.getEnrolledStudentId() + " · " + app.getApplicantName() : app.getApplicantName(),
+                            app.getDepartment() + " · " + (app.getAdmissionType() == null ? "GENERAL" : app.getAdmissionType()),
+                            app.getStatus(),
+                            app.getCreatedAt()
+                    )));
+            return feed;
+        }
 
         if (role != Role.WARDEN && materialRepository != null) {
             List<CourseMaterial> mats;
@@ -541,6 +609,16 @@ public class AnalyticsService {
                     ? campus.openMaintenanceTickets() + " maintenance ticket(s) remain open across residence halls."
                     : "No open maintenance tickets in residence halls.");
             insights.add("Monitoring " + campus.totalStudents() + " resident profile(s) under your hall oversight.");
+            return insights;
+        }
+
+        if (role == Role.ADMISSION) {
+            List<AdmissionApplication> apps = admissionRepository == null ? List.of() : admissionRepository.findAll();
+            long enrolled = apps.stream().filter(a -> a.getEnrolledStudentId() != null).count();
+            long completed = apps.stream().filter(AdmissionApplication::isOnboardingCompleted).count();
+            insights.add(enrolled + " student(s) issued sequential University Register IDs after INR 15,000 Razorpay registration payment.");
+            insights.add((enrolled - completed) + " newly registered student(s) are pending self-onboarding via /student-onboarding.");
+            insights.add(completed + " student(s) have updated full personal/academic details and activated ERP passwords.");
             return insights;
         }
 

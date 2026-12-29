@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Building2, Check, Copy, KeyRound, Package,
-  ShieldCheck, SlidersHorizontal, UserCog
+  Building2, Calendar, Check, Clock, Copy, KeyRound, Package,
+  Play, RotateCcw, ShieldCheck, SlidersHorizontal, UserCog
 } from 'lucide-react';
 import Card from '../ui/Card.jsx';
 
@@ -27,15 +27,48 @@ const ROLE_STYLES = {
     glow: 'from-amber-500/20 via-red-500/5 to-transparent',
     subtitle: 'Residence Hall Operations & Gate Pass Authority',
   },
+  ADMISSION: {
+    pill: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
+    glow: 'from-purple-500/20 via-red-500/5 to-transparent',
+    subtitle: 'Admissions Office · Registration, ₹15k Fee & University ID Allocation',
+  },
 };
 
 const ProfileHeroBanner = ({
   profile,
+  bioCard = null,
   canManageUsers,
   hostelPath,
   onSelectSecurityTab,
+  selectedDate,
+  todayDate,
+  dateSummary,
+  runningDateFn,
+  onChangeDate,
+  onResetToday,
+  onRunDateFunctions,
+  onOpenDateTab,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const ticker = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(ticker);
+  }, []);
+
+  const liveDateLabel = now.toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+  const liveTimeLabel = now.toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  });
 
   const roleStyle = ROLE_STYLES[profile.role] || ROLE_STYLES.STUDENT;
   const initials = (profile.name || profile.username || 'KL')
@@ -137,6 +170,18 @@ const ProfileHeroBanner = ({
                 <Building2 size={14} aria-hidden="true" />
                 <span>Hall: {hallLabel}</span>
               </span>
+
+              {(bioCard?.regulation || bioCard?.program) && (
+                <span className="inline-flex min-h-[36px] items-center rounded-xl border border-sky-500/25 bg-sky-500/10 px-3 py-1.5 font-mono text-xs font-bold text-sky-300">
+                  {bioCard.regulation || 'R24'} · {bioCard.program || 'UG'}
+                </span>
+              )}
+
+              <span className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 font-mono text-xs font-bold text-emerald-300 tabular-nums">
+                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" aria-hidden="true" />
+                <Clock size={13} aria-hidden="true" />
+                <span>Live: {liveDateLabel} · {liveTimeLabel}</span>
+              </span>
             </div>
           </div>
         </div>
@@ -171,6 +216,60 @@ const ProfileHeroBanner = ({
             Security &amp; Password
           </button>
         </div>
+      </div>
+
+      <div className="relative mt-6 pt-5 border-t border-white/10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <label className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400">
+              <Calendar size={13} className="text-red-500" aria-hidden="true" />
+              Active ERP Date:
+            </span>
+            <input
+              type="date"
+              aria-label="Select profile date"
+              value={selectedDate}
+              onChange={(e) => onChangeDate?.(e.target.value)}
+              className="rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-xs font-bold text-white outline-none focus:border-red-500"
+            />
+          </label>
+
+          {selectedDate !== todayDate && (
+            <button
+              type="button"
+              onClick={onResetToday}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-3 py-2 text-[11px] font-bold text-slate-200"
+            >
+              <RotateCcw size={12} /> Live Today
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled={runningDateFn}
+            onClick={onRunDateFunctions}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 px-3.5 py-2 text-[11px] font-black uppercase tracking-wider text-white transition-colors"
+          >
+            <Play size={12} aria-hidden="true" />
+            <span>{runningDateFn ? 'Running...' : 'Run Date Functions'}</span>
+          </button>
+        </div>
+
+        {dateSummary && (
+          <button
+            type="button"
+            onClick={onOpenDateTab}
+            className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-500/25 bg-sky-500/10 hover:bg-sky-500/15 px-3.5 py-2 text-xs text-sky-200 text-left transition-colors"
+          >
+            <span className="font-mono font-black text-sky-300">{dateSummary.dayCode}</span>
+            <span>·</span>
+            <span>{dateSummary.resolvedSemester}</span>
+            <span>·</span>
+            <span className="font-bold text-white">{dateSummary.scheduledClasses?.length || 0} Class(es)</span>
+            <span>·</span>
+            <span className="font-bold text-emerald-300">{dateSummary.attendanceRecords?.length || 0} Attendance</span>
+          </button>
+        )}
       </div>
     </Card>
   );

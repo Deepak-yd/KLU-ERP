@@ -68,6 +68,7 @@ const PackageFormModal = ({
             <button type="button" onClick={() => onApplyPreset('STUDENT_VIEW')} className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-[10px] font-bold text-sky-300">Student View-Only</button>
             <button type="button" onClick={() => onApplyPreset('FACULTY_EDIT')} className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-[10px] font-bold text-emerald-300">Faculty Edit + Upload</button>
             <button type="button" onClick={() => onApplyPreset('WARDEN_HOSTEL')} className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[10px] font-bold text-amber-300">Warden Hostel</button>
+            <button type="button" onClick={() => onApplyPreset('ADMISSION_DESK')} className="rounded-lg border border-purple-500/30 bg-purple-500/10 px-3 py-1.5 text-[10px] font-bold text-purple-300">Admission Desk</button>
             <button type="button" onClick={() => onApplyPreset('FULL')} className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-[10px] font-bold text-red-300">Full Access</button>
           </div>
 

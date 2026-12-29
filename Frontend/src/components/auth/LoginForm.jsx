@@ -132,7 +132,10 @@ const LoginForm = () => {
           </button>
         </form>
 
-        <div className="flex flex-col items-center gap-4 pt-4 border-t border-slate-100 dark:border-white/5">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-100 dark:border-white/5">
+          <Link to="/student-onboarding" className="text-[9px] font-black uppercase tracking-widest text-red-500 hover:underline mt-2">
+            Have a University ID? Activate &amp; Update Details
+          </Link>
           <Link to="/forgot-password" className="text-[9px] font-black uppercase tracking-widest text-slate-400 hover:text-primary transition-colors italic mt-2">
             Forgot Password?
           </Link>

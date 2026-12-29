@@ -130,6 +130,19 @@ const RbacGovernance = () => {
             canExport: row.module === 'HOSTEL',
           };
         }
+        if (preset === 'ADMISSION_DESK') {
+          return {
+            ...row,
+            dataScope: 'ALL',
+            canView: ['ADMISSION', 'STUDENT_RECORDS', 'FEES', 'ANALYTICS'].includes(row.module),
+            canCreate: ['ADMISSION', 'FEES'].includes(row.module),
+            canEdit: row.module === 'ADMISSION',
+            canUpload: row.module === 'ADMISSION',
+            canDelete: false,
+            canApprove: row.module === 'ADMISSION',
+            canExport: ['ADMISSION', 'FEES'].includes(row.module),
+          };
+        }
         return {
           ...row,
           dataScope: 'ALL',

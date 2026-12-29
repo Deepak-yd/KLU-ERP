@@ -36,4 +36,10 @@ public class Mark {
 
     @Column(name = "verified_by")
     private String verifiedBy;
+
+    @Column(length = 64)
+    private String semester;
+
+    @Column(name = "course_code", length = 32)
+    private String courseCode;
 }

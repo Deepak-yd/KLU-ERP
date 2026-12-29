@@ -7,6 +7,7 @@ public record AdminOverviewResponse(
         long totalStudents,
         long totalFaculty,
         long totalWardens,
+        long totalAdmissions,
         long totalAdmins,
         long totalCourses,
         long totalEnrollments,

@@ -29,4 +29,16 @@ public class Attendance {
     @ManyToOne
     @JoinColumn(name = "subjectId")
     private Subject subject;
+
+    @Column(length = 64)
+    private String semester;
+
+    @Column(name = "course_code", length = 32)
+    private String courseCode;
+
+    @Column(name = "section_code", length = 16)
+    private String sectionCode;
+
+    @Column(name = "marked_by", length = 120)
+    private String markedBy;
 }

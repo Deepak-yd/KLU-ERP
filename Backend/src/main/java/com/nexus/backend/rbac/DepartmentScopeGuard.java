@@ -20,7 +20,7 @@ public class DepartmentScopeGuard {
             return DataScope.SELF;
         }
         return switch (user.getRole()) {
-            case ADMIN, WARDEN -> DataScope.ALL;
+            case ADMIN, WARDEN, ADMISSION -> DataScope.ALL;
             case FACULTY -> DataScope.DEPT;
             case STUDENT -> DataScope.SELF;
         };

@@ -1,9 +1,15 @@
 package com.nexus.backend.controller;
 
+import com.nexus.backend.academic.CourseRegistration;
+import com.nexus.backend.academic.CourseRegistrationRepository;
+import com.nexus.backend.academic.SemesterCourseOffering;
+import com.nexus.backend.academic.SemesterCourseOfferingRepository;
+import com.nexus.backend.academic.SemesterCourseRegistrationService;
 import com.nexus.backend.model.*;
 import com.nexus.backend.rbac.PermissionMatrixService;
 import com.nexus.backend.rbac.RequirePermission;
 import com.nexus.backend.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
@@ -46,6 +52,13 @@ public class LMSController {
     private final PermissionMatrixService permissionService;
     private final Path uploadDir;
 
+    @Autowired(required = false)
+    private SemesterCourseRegistrationService registrationService;
+    @Autowired(required = false)
+    private CourseRegistrationRepository registrationRepository;
+    @Autowired(required = false)
+    private SemesterCourseOfferingRepository offeringRepository;
+
     public LMSController(
             CourseRepository courseRepository,
             SubjectRepository subjectRepository,
@@ -75,11 +88,84 @@ public class LMSController {
     // ---- Courses ----
     @GetMapping("/courses")
     @PreAuthorize("isAuthenticated()")
-    public List<CourseSummary> getAllCourses() {
-        return courseRepository.findAll().stream()
-                .map(course -> new CourseSummary(course.getId(), course.getName(), course.getInstructor(),
-                        course.getCategory(), course.getDescription()))
-                .toList();
+    @Transactional
+    public List<CourseSummary> getAllCourses(
+            @RequestParam(required = false) String academicYear,
+            @RequestParam(required = false) String semester,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        if (registrationService != null) {
+            registrationService.syncOfferingsAndSavedRegistrationsToErp();
+        }
+        boolean hasFilter = (academicYear != null && !academicYear.isBlank() && !"All Years".equalsIgnoreCase(academicYear.trim()))
+                || (semester != null && !semester.isBlank() && !"All Semesters".equalsIgnoreCase(semester.trim()));
+
+        List<Subject> allSubjects = subjectRepository.findAll();
+        java.util.Map<Long, Subject> subjectByCourseId = new java.util.HashMap<>();
+        for (Subject s : allSubjects) {
+            if (s.getCourse() != null && s.getCourse().getId() != null) {
+                subjectByCourseId.putIfAbsent(s.getCourse().getId(), s);
+            }
+        }
+
+        List<SemesterCourseOffering> offerings = offeringRepository == null ? List.of() : offeringRepository.findAll();
+        String callerUsername = userDetails == null ? null : userDetails.getUsername();
+        List<CourseRegistration> callerRegs = (callerUsername != null && registrationRepository != null)
+                ? registrationRepository.findByStudentUsernameOrderByCreatedAtDesc(callerUsername)
+                : List.of();
+
+        java.util.List<CourseSummary> results = new java.util.ArrayList<>();
+        for (Course course : courseRepository.findAll()) {
+            Subject subj = subjectByCourseId.get(course.getId());
+            String code = subj != null ? subj.getCode() : "CRS-" + course.getId();
+            int credits = (subj != null && subj.getCredit() != null && subj.getCredit() > 0) ? subj.getCredit() : 3;
+
+            List<SemesterCourseOffering> matchingOfferings = offerings.stream()
+                    .filter(o -> (code != null && o.getCourseCode() != null && o.getCourseCode().equalsIgnoreCase(code))
+                            || (course.getName() != null && o.getCourseName() != null && o.getCourseName().equalsIgnoreCase(course.getName())))
+                    .toList();
+
+            SemesterCourseOffering chosenOffering = hasFilter
+                    ? matchingOfferings.stream()
+                            .filter(o -> SemesterCourseRegistrationService.matchesYearAndSemester(o.getSemester(), academicYear, semester))
+                            .findFirst()
+                            .orElse(null)
+                    : (matchingOfferings.isEmpty() ? null : matchingOfferings.get(0));
+
+            CourseRegistration chosenReg = callerRegs.stream()
+                    .filter(r -> !hasFilter || SemesterCourseRegistrationService.matchesYearAndSemester(r.getSemester(), academicYear, semester))
+                    .filter(r -> (code != null && r.getCourseCode() != null && r.getCourseCode().equalsIgnoreCase(code))
+                            || (course.getName() != null && r.getCourseName() != null && r.getCourseName().equalsIgnoreCase(course.getName())))
+                    .findFirst()
+                    .orElse(null);
+
+            if (hasFilter && chosenOffering == null && chosenReg == null) {
+                continue;
+            }
+
+            String effectiveSem = chosenReg != null ? chosenReg.getSemester()
+                    : (chosenOffering != null ? chosenOffering.getSemester() : null);
+            results.add(new CourseSummary(
+                    course.getId(),
+                    course.getName(),
+                    course.getInstructor(),
+                    course.getCategory(),
+                    course.getDescription(),
+                    code,
+                    chosenReg != null ? chosenReg.getCredits() : (chosenOffering != null ? chosenOffering.getCredits() : credits),
+                    effectiveSem,
+                    effectiveSem != null ? SemesterCourseRegistrationService.parseAcademicYear(effectiveSem) : null,
+                    effectiveSem != null ? SemesterCourseRegistrationService.parseSemesterTerm(effectiveSem) : null,
+                    chosenReg != null ? chosenReg.getSlotCode() : (chosenOffering != null ? chosenOffering.getSlotCode() : null),
+                    chosenReg != null ? chosenReg.getDayPattern() : (chosenOffering != null ? chosenOffering.getDayPattern() : null),
+                    chosenReg != null ? chosenReg.getTimeFrame() : (chosenOffering != null ? chosenOffering.getTimeFrame() : null),
+                    chosenReg != null ? chosenReg.getRoom() : (subj != null ? subj.getRoom() : (chosenOffering != null ? chosenOffering.getRoom() : null)),
+                    chosenOffering != null ? chosenOffering.getLtp() : "3-0-0",
+                    chosenReg != null,
+                    chosenReg != null ? chosenReg.getStatus() : null
+            ));
+        }
+        return results;
     }
 
     @PostMapping("/courses")
@@ -100,14 +186,15 @@ public class LMSController {
                 .rating(0.0f)
                 .studentsCount(0)
                 .build());
+        String subjCode = "CRS-" + saved.getId();
         subjectRepository.save(Subject.builder()
                 .name(saved.getName())
-                .code("CRS-" + saved.getId())
+                .code(subjCode)
                 .course(saved)
                 .credit(3)
                 .status("Optimal")
                 .build());
-        return new CourseSummary(saved.getId(), saved.getName(), saved.getInstructor(), saved.getCategory(), saved.getDescription());
+        return CourseSummary.basic(saved.getId(), saved.getName(), saved.getInstructor(), saved.getCategory(), saved.getDescription(), subjCode, 3);
     }
 
     @PutMapping("/courses/{id}")
@@ -128,7 +215,7 @@ public class LMSController {
                 subjectRepository.save(s);
             }
         }
-        return new CourseSummary(saved.getId(), saved.getName(), saved.getInstructor(), saved.getCategory(), saved.getDescription());
+        return CourseSummary.basic(saved.getId(), saved.getName(), saved.getInstructor(), saved.getCategory(), saved.getDescription(), "CRS-" + saved.getId(), 3);
     }
 
     @DeleteMapping("/courses/{id}")
@@ -157,12 +244,23 @@ public class LMSController {
     @RequirePermission(module = ErpModule.LMS, action = PermissionAction.VIEW)
     public List<CourseMaterialView> listMaterials(
             @RequestParam(required = false) Long courseId,
+            @RequestParam(required = false) String academicYear,
+            @RequestParam(required = false) String semester,
             @AuthenticationPrincipal UserDetails userDetails
     ) {
         List<CourseMaterial> list = courseId != null
                 ? materialRepository.findByCourseIdOrderByCreatedAtDesc(courseId)
                 : materialRepository.findAllByOrderByCreatedAtDesc();
-        return list.stream().map(CourseMaterialView::from).toList();
+        boolean allY = academicYear == null || academicYear.isBlank() || "All Years".equalsIgnoreCase(academicYear.trim());
+        boolean allS = semester == null || semester.isBlank() || "All Semesters".equalsIgnoreCase(semester.trim());
+        return list.stream()
+                .filter(m -> {
+                    if (allY && allS) return true;
+                    String rowSem = m.getSemester() != null && !m.getSemester().isBlank() ? m.getSemester() : "2026-27 ODD";
+                    return SemesterCourseRegistrationService.matchesYearAndSemester(rowSem, academicYear, semester);
+                })
+                .map(CourseMaterialView::from)
+                .toList();
     }
 
     @PostMapping(value = "/materials", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -173,6 +271,7 @@ public class LMSController {
             @RequestParam(value = "description", required = false) String description,
             @RequestParam(value = "materialType", defaultValue = "NOTES") String materialType,
             @RequestParam(value = "courseId", required = false) Long courseId,
+            @RequestParam(value = "semester", required = false) String semester,
             @RequestParam(value = "externalUrl", required = false) String externalUrl,
             @RequestParam(value = "file", required = false) MultipartFile file,
             @AuthenticationPrincipal UserDetails userDetails
@@ -216,6 +315,7 @@ public class LMSController {
                 .title(title.trim())
                 .description(description == null ? "" : description.trim())
                 .materialType(materialType.toUpperCase())
+                .semester(semester == null || semester.isBlank() ? "2026-27 ODD" : semester.trim().toUpperCase())
                 .externalUrl(externalUrl == null || externalUrl.isBlank() ? null : externalUrl.trim())
                 .originalFileName(originalName)
                 .storedFileName(storedName)
@@ -237,6 +337,7 @@ public class LMSController {
         if (req.title() != null && !req.title().isBlank()) mat.setTitle(req.title().trim());
         if (req.description() != null) mat.setDescription(req.description().trim());
         if (req.materialType() != null && !req.materialType().isBlank()) mat.setMaterialType(req.materialType().toUpperCase());
+        if (req.semester() != null && !req.semester().isBlank()) mat.setSemester(req.semester().trim().toUpperCase());
         if (req.externalUrl() != null) mat.setExternalUrl(req.externalUrl().isBlank() ? null : req.externalUrl().trim());
         if (req.courseId() != null) {
             mat.setCourse(courseRepository.findById(req.courseId())
@@ -291,8 +392,20 @@ public class LMSController {
     @GetMapping("/assignments")
     @PreAuthorize("isAuthenticated()")
     @RequirePermission(module = ErpModule.LMS, action = PermissionAction.VIEW)
-    public List<AssignmentResponse> listAllAssignments() {
-        return assignmentRepository.findAll().stream().map(this::toAssignmentResponse).toList();
+    public List<AssignmentResponse> listAllAssignments(
+            @RequestParam(required = false) String academicYear,
+            @RequestParam(required = false) String semester
+    ) {
+        boolean allY = academicYear == null || academicYear.isBlank() || "All Years".equalsIgnoreCase(academicYear.trim());
+        boolean allS = semester == null || semester.isBlank() || "All Semesters".equalsIgnoreCase(semester.trim());
+        return assignmentRepository.findAll().stream()
+                .filter(a -> {
+                    if (allY && allS) return true;
+                    String rowSem = a.getSemester() != null && !a.getSemester().isBlank() ? a.getSemester() : "2026-27 ODD";
+                    return SemesterCourseRegistrationService.matchesYearAndSemester(rowSem, academicYear, semester);
+                })
+                .map(this::toAssignmentResponse)
+                .toList();
     }
 
     @PostMapping("/assignments")
@@ -310,6 +423,7 @@ public class LMSController {
                 .deadline(req.deadline() == null ? LocalDateTime.now().plusDays(7) : req.deadline())
                 .priority(req.priority() == null ? "Medium" : req.priority())
                 .status(req.status() == null ? "ACTIVE" : req.status())
+                .semester(req.semester() == null || req.semester().isBlank() ? "2026-27 ODD" : req.semester().trim().toUpperCase())
                 .course(course)
                 .build());
         return toAssignmentResponse(saved);
@@ -326,6 +440,7 @@ public class LMSController {
         if (req.deadline() != null) a.setDeadline(req.deadline());
         if (req.priority() != null) a.setPriority(req.priority());
         if (req.status() != null) a.setStatus(req.status());
+        if (req.semester() != null && !req.semester().isBlank()) a.setSemester(req.semester().trim().toUpperCase());
         if (req.courseId() != null) {
             a.setCourse(courseRepository.findById(req.courseId())
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Course not found.")));
@@ -360,21 +475,106 @@ public class LMSController {
 
     @GetMapping("/my-courses/{studentId}")
     @PreAuthorize("isAuthenticated()")
-    @Transactional(readOnly = true)
+    @Transactional
     public List<CourseEnrollmentResponse> getMyCourses(
             @PathVariable String studentId,
+            @RequestParam(required = false) String academicYear,
+            @RequestParam(required = false) String semester,
             @AuthenticationPrincipal UserDetails userDetails
     ) {
+        if (registrationService != null) {
+            registrationService.syncOfferingsAndSavedRegistrationsToErp();
+        }
         Student student = getCurrentStudent(studentId, userDetails);
-        return enrollmentRepository.findByStudentId(student.getId()).stream()
-                .map(enrollment -> new CourseEnrollmentResponse(
-                        enrollment.getCourse().getId(),
-                        enrollment.getCourse().getName(),
-                        enrollment.getCourse().getInstructor(),
+        String studentUsername = student.getUser() != null ? student.getUser().getUsername() : studentId;
+        boolean hasFilter = (academicYear != null && !academicYear.isBlank() && !"All Years".equalsIgnoreCase(academicYear.trim()))
+                || (semester != null && !semester.isBlank() && !"All Semesters".equalsIgnoreCase(semester.trim()));
+
+        List<Subject> allSubjects = subjectRepository.findAll();
+        java.util.Map<Long, Subject> subjectByCourseId = new java.util.HashMap<>();
+        java.util.Map<String, Subject> subjectByCode = new java.util.HashMap<>();
+        for (Subject s : allSubjects) {
+            if (s.getCourse() != null && s.getCourse().getId() != null) {
+                subjectByCourseId.putIfAbsent(s.getCourse().getId(), s);
+            }
+            if (s.getCode() != null) {
+                subjectByCode.putIfAbsent(s.getCode().toUpperCase(java.util.Locale.ROOT), s);
+            }
+        }
+
+        List<CourseRegistration> savedRegs = registrationRepository == null
+                ? List.of()
+                : registrationRepository.findByStudentUsernameOrderByCreatedAtDesc(studentUsername).stream()
+                        .filter(r -> SemesterCourseRegistrationService.isSavedStatus(r.getStatus()))
+                        .toList();
+
+        java.util.List<CourseEnrollmentResponse> response = new java.util.ArrayList<>();
+        java.util.Set<Long> includedCourseIds = new java.util.HashSet<>();
+
+        for (CourseRegistration reg : savedRegs) {
+            if (hasFilter && !SemesterCourseRegistrationService.matchesYearAndSemester(reg.getSemester(), academicYear, semester)) {
+                continue;
+            }
+            Subject matchedSubj = reg.getCourseCode() == null
+                    ? null
+                    : subjectByCode.get(reg.getCourseCode().toUpperCase(java.util.Locale.ROOT));
+            Course course = matchedSubj != null ? matchedSubj.getCourse() : null;
+            if (course == null && registrationService != null) {
+                course = registrationService.ensureCourseAndSubject(
+                        reg.getCourseCode(), reg.getCourseName(), reg.getCredits(), "Core", reg.getInstructor(), reg.getRoom());
+            }
+            Long cid = course != null ? course.getId() : reg.getId();
+            if (course != null) includedCourseIds.add(course.getId());
+            response.add(new CourseEnrollmentResponse(
+                    cid,
+                    reg.getCourseName() != null ? reg.getCourseName() : (course != null ? course.getName() : reg.getCourseCode()),
+                    reg.getInstructor() != null ? reg.getInstructor() : (course != null ? course.getInstructor() : "Faculty"),
+                    0,
+                    "SAVED",
+                    reg.getCourseCode(),
+                    reg.getCredits(),
+                    reg.getSemester(),
+                    SemesterCourseRegistrationService.parseAcademicYear(reg.getSemester()),
+                    SemesterCourseRegistrationService.parseSemesterTerm(reg.getSemester()),
+                    reg.getSlotCode(),
+                    reg.getDayPattern(),
+                    reg.getTimeFrame(),
+                    reg.getRoom(),
+                    course != null ? course.getCategory() : "Core",
+                    reg.getSectionCode(),
+                    reg.getFacultyUsername()
+            ));
+        }
+
+        if (!hasFilter) {
+            for (Enrollment enrollment : enrollmentRepository.findByStudentId(student.getId())) {
+                if (enrollment.getCourse() == null || includedCourseIds.contains(enrollment.getCourse().getId())) {
+                    continue;
+                }
+                Course c = enrollment.getCourse();
+                Subject s = subjectByCourseId.get(c.getId());
+                response.add(new CourseEnrollmentResponse(
+                        c.getId(),
+                        c.getName(),
+                        c.getInstructor(),
                         enrollment.getProgress(),
-                        enrollment.getStatus()
-                ))
-                .toList();
+                        enrollment.getStatus(),
+                        s != null ? s.getCode() : "CRS-" + c.getId(),
+                        s != null && s.getCredit() != null ? s.getCredit() : 3,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        s != null ? s.getRoom() : null,
+                        c.getCategory(),
+                        null,
+                        null
+                ));
+            }
+        }
+        return response;
     }
 
     @GetMapping("/assignments/{studentId}")
@@ -382,9 +582,13 @@ public class LMSController {
     @Transactional(readOnly = true)
     public List<AssignmentResponse> getAssignments(
             @PathVariable String studentId,
+            @RequestParam(required = false) String academicYear,
+            @RequestParam(required = false) String semester,
             @AuthenticationPrincipal UserDetails userDetails
     ) {
         Student student = getCurrentStudent(studentId, userDetails);
+        boolean allY = academicYear == null || academicYear.isBlank() || "All Years".equalsIgnoreCase(academicYear.trim());
+        boolean allS = semester == null || semester.isBlank() || "All Semesters".equalsIgnoreCase(semester.trim());
         List<Long> enrolledCourseIds = enrollmentRepository.findByStudentId(student.getId()).stream()
                 .map(enrollment -> enrollment.getCourse().getId())
                 .toList();
@@ -392,6 +596,12 @@ public class LMSController {
                 .filter(assignment -> assignment.getCourse() == null
                         || enrolledCourseIds.isEmpty()
                         || enrolledCourseIds.contains(assignment.getCourse().getId()))
+                .filter(assignment -> {
+                    if (allY && allS) return true;
+                    String rowSem = assignment.getSemester() != null && !assignment.getSemester().isBlank()
+                            ? assignment.getSemester() : "2026-27 ODD";
+                    return SemesterCourseRegistrationService.matchesYearAndSemester(rowSem, academicYear, semester);
+                })
                 .map(this::toAssignmentResponse)
                 .toList();
     }
@@ -458,7 +668,8 @@ public class LMSController {
                 assignment.getCourse() == null ? null : assignment.getCourse().getName(),
                 assignment.getPriority(),
                 assignment.getDeadline(),
-                assignment.getStatus()
+                assignment.getStatus(),
+                assignment.getSemester()
         );
     }
 
@@ -471,10 +682,33 @@ public class LMSController {
         );
     }
 
-    public record CourseSummary(Long id, String name, String instructor, String category, String description) {}
+    public record CourseSummary(
+            Long id,
+            String name,
+            String instructor,
+            String category,
+            String description,
+            String courseCode,
+            Integer credits,
+            String semester,
+            String academicYear,
+            String semesterTerm,
+            String slotCode,
+            String dayPattern,
+            String timeFrame,
+            String room,
+            String ltp,
+            boolean registeredByCurrentStudent,
+            String registrationStatus
+    ) {
+        static CourseSummary basic(Long id, String name, String instructor, String category, String description, String courseCode, Integer credits) {
+            return new CourseSummary(id, name, instructor, category, description, courseCode, credits,
+                    null, null, null, null, null, null, null, "3-0-0", false, null);
+        }
+    }
     public record CourseWriteRequest(String name, String instructor, String category, String complexity, String description) {}
-    public record MaterialUpdateRequest(String title, String description, String materialType, String externalUrl, Long courseId) {}
-    public record AssignmentWriteRequest(String title, String description, LocalDateTime deadline, String priority, String status, Long courseId) {}
+    public record MaterialUpdateRequest(String title, String description, String materialType, String externalUrl, Long courseId, String semester) {}
+    public record AssignmentWriteRequest(String title, String description, LocalDateTime deadline, String priority, String status, Long courseId, String semester) {}
 
     public record CourseMaterialView(
             Long id,
@@ -489,7 +723,8 @@ public class LMSController {
             boolean hasFile,
             String uploadedBy,
             LocalDateTime createdAt,
-            LocalDateTime updatedAt
+            LocalDateTime updatedAt,
+            String semester
     ) {
         static CourseMaterialView from(CourseMaterial m) {
             return new CourseMaterialView(
@@ -505,13 +740,32 @@ public class LMSController {
                     m.getStoredFileName() != null,
                     m.getUploadedBy(),
                     m.getCreatedAt(),
-                    m.getUpdatedAt()
+                    m.getUpdatedAt(),
+                    m.getSemester()
             );
         }
     }
 
     public record EnrollmentSummary(Long id, Long courseId, String courseName, LocalDateTime enrollmentDate, Integer progress, String status) {}
-    public record CourseEnrollmentResponse(Long id, String name, String instructor, Integer progress, String status) {}
-    public record AssignmentResponse(Long id, String title, String description, String course, String priority, LocalDateTime deadline, String status) {}
+    public record CourseEnrollmentResponse(
+            Long id,
+            String name,
+            String instructor,
+            Integer progress,
+            String status,
+            String courseCode,
+            Integer credits,
+            String semester,
+            String academicYear,
+            String semesterTerm,
+            String slotCode,
+            String dayPattern,
+            String timeFrame,
+            String room,
+            String category,
+            String sectionCode,
+            String facultyUsername
+    ) {}
+    public record AssignmentResponse(Long id, String title, String description, String course, String priority, LocalDateTime deadline, String status, String semester) {}
     public record AttendanceResponse(Long id, String subject, String status, LocalDate date) {}
 }

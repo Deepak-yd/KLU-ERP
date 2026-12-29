@@ -73,6 +73,12 @@ test('login route serves the KLU ERP application shell', async () => {
     const html = await response.text();
     assert.match(html, /<title>KLU ERP - Institutional Command Center<\/title>/);
     assert.match(html, /<div id="root"><\/div>/);
+
+    const onboardingResponse = await fetch(`${baseUrl}/student-onboarding`, {
+      headers: { Accept: 'text/html' },
+    });
+    assert.equal(onboardingResponse.status, 200);
+    assert.match(await onboardingResponse.text(), /<div id="root"><\/div>/);
   } finally {
     server.kill();
     await once(server, 'exit');

@@ -1,7 +1,8 @@
 import React from 'react';
 import {
-  AlertTriangle, BadgeCheck, Building2, GraduationCap,
-  KeyRound, MapPin, Package, Phone, User, Users
+  AlertTriangle, Award, BadgeCheck, BookOpen, Building2, Calendar, Compass,
+  FileText, GraduationCap, KeyRound, Lightbulb, MapPin, Package, Phone,
+  Sparkles, User, Users
 } from 'lucide-react';
 
 const ProfileOverviewTabs = ({
@@ -11,14 +12,33 @@ const ProfileOverviewTabs = ({
   isSuspended = false,
   passCount = 0,
   moduleCount = 0,
+  dateClassCount = 0,
+  coursesCount = 0,
 }) => {
   const tabs = [
+    {
+      id: 'date',
+      label: 'Live Date & Day Ops',
+      icon: Calendar,
+      badge: dateClassCount > 0 ? dateClassCount : null,
+    },
     { id: 'personal', label: 'Personal Information', icon: User },
     { id: 'address', label: 'Address Details', icon: MapPin },
     { id: 'contact', label: 'Contact Information', icon: Phone },
     { id: 'identity', label: 'Identity Information', icon: BadgeCheck },
     { id: 'dependents', label: 'Dependents Details', icon: Users },
     { id: 'qualification', label: 'Qualification Details', icon: GraduationCap },
+    { id: 'publications', label: 'Publications', icon: FileText },
+    { id: 'patents', label: 'Patents', icon: Lightbulb },
+    { id: 'activities', label: 'Activities', icon: Sparkles },
+    { id: 'awards', label: 'Awards', icon: Award },
+    { id: 'advisors', label: 'Advisors', icon: Compass },
+    {
+      id: 'courses',
+      label: 'Courses',
+      icon: BookOpen,
+      badge: coursesCount > 0 ? coursesCount : null,
+    },
     {
       id: 'discipline',
       label: 'Discipline Issues',

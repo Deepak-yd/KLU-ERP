@@ -17,7 +17,9 @@ import { apiFetch } from '../../utils/api.js';
 import { useRbac } from '../../context/RbacContext.jsx';
 
 const VALID_SECTIONS = new Set(STUDENT_INFO_SECTIONS.map((s) => s.id));
-const YEAR_SEM_SECTIONS = new Set(['end-exam', 'attendance', 'attendance-download', 'timetable']);
+const YEAR_SEM_SECTIONS = new Set([
+  'end-exam', 'internals', 'cgpa', 'attendance', 'attendance-download', 'fees', 'fee-verification', 'timetable',
+]);
 const GET_LABEL_SECTIONS = new Set(['cgpa', 'internals', 'hostel', 'profile', 'fees', 'fee-verification', 'discipline', 'awards']);
 
 const StudentDirectory = () => {
@@ -173,7 +175,7 @@ const StudentDirectory = () => {
                 <StudentMarksView dossier={dossier} mode="internals" />
               )}
               {activeSection === 'cgpa' && (
-                <StudentMarksView dossier={dossier} mode="cgpa" />
+                <StudentMarksView dossier={dossier} mode="cgpa" academicYear={academicYear} semester={semester} />
               )}
               {(activeSection === 'attendance' || activeSection === 'attendance-download') && (
                 <StudentAttendanceView

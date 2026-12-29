@@ -1,17 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { FileText, MapPin, Award, PlayCircle } from 'lucide-react';
+import StudentCgpaSummaryCard from '../../components/academic/StudentCgpaSummaryCard.jsx';
 import { apiFetch } from '../../utils/api';
 
 const ExamSectionPage = () => {
   const [searchParams] = useSearchParams();
   const activeView = searchParams.get('tab') || 'End Exam Result';
   const [marks, setMarks] = useState([]);
+  const [cgpaSummary, setCgpaSummary] = useState(null);
 
   useEffect(() => {
     apiFetch('/api/students/me/marks')
       .then((d) => setMarks(Array.isArray(d) ? d : []))
       .catch(() => setMarks([]));
+    apiFetch('/api/academic/cgpa-summary')
+      .then((d) => setCgpaSummary(d))
+      .catch(() => setCgpaSummary(null));
   }, [activeView]);
 
   return (
@@ -23,7 +28,9 @@ const ExamSectionPage = () => {
       </div>
 
       {activeView === 'End Exam Result' && (
-        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 overflow-x-auto space-y-3">
+        <div className="space-y-5">
+          <StudentCgpaSummaryCard summary={cgpaSummary} />
+          <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 overflow-x-auto space-y-3">
           <div className="flex items-center gap-2 text-sm font-bold text-white">
             <Award className="w-4 h-4 text-red-500" />
             <span>Published Course Results ({marks.length})</span>
@@ -50,6 +57,7 @@ const ExamSectionPage = () => {
               )}
             </tbody>
           </table>
+        </div>
         </div>
       )}
 

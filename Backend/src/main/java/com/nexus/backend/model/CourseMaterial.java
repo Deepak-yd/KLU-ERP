@@ -30,6 +30,9 @@ public class CourseMaterial {
     @Builder.Default
     private String materialType = "NOTES";
 
+    @Column(length = 64)
+    private String semester;
+
     @Column(name = "external_url", length = 500)
     private String externalUrl;
 

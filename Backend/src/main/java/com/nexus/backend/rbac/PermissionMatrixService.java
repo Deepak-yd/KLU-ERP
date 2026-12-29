@@ -147,7 +147,7 @@ public class PermissionMatrixService {
             return permission.scope();
         }
         return switch (user.getRole()) {
-            case ADMIN, WARDEN -> ALL;
+            case ADMIN, WARDEN, ADMISSION -> ALL;
             case FACULTY -> DEPT;
             case STUDENT -> SELF;
         };
@@ -245,5 +245,11 @@ public class PermissionMatrixService {
         put(Role.WARDEN, STUDENT_SERVICES, ModulePermission.of(ALL, "Warden Package", VIEW, CREATE, EDIT, APPROVE));
         put(Role.WARDEN, ATTENDANCE, ModulePermission.of(ALL, "Warden Package", VIEW));
         put(Role.WARDEN, ANALYTICS, ModulePermission.of(ALL, "Warden Package", VIEW));
+
+        // ADMISSION: student registration, ₹15,000 registration fee capture & University ID issuance
+        put(Role.ADMISSION, ADMISSION, ModulePermission.of(ALL, "Admission Package", VIEW, CREATE, EDIT, UPLOAD, APPROVE, EXPORT));
+        put(Role.ADMISSION, STUDENT_RECORDS, ModulePermission.of(ALL, "Admission Package", VIEW));
+        put(Role.ADMISSION, FEES, ModulePermission.of(ALL, "Admission Package", VIEW, CREATE, EXPORT));
+        put(Role.ADMISSION, ANALYTICS, ModulePermission.of(ALL, "Admission Package", VIEW));
     }
 }

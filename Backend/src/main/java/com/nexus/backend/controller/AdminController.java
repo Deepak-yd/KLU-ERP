@@ -6,12 +6,17 @@ import com.nexus.backend.dto.AdminOverviewResponse;
 import com.nexus.backend.dto.AdminUserRequest;
 import com.nexus.backend.dto.AdminUserResponse;
 import com.nexus.backend.model.Role;
+import com.nexus.backend.model.User;
 import com.nexus.backend.rbac.AccessPackageService;
+import com.nexus.backend.repository.UserRepository;
+import com.nexus.backend.service.StudentOnboardingService;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Map;
@@ -24,10 +29,19 @@ public class AdminController {
 
     private final AdminService adminService;
     private final AccessPackageService accessPackageService;
+    private final StudentOnboardingService onboardingService;
+    private final UserRepository userRepository;
 
-    public AdminController(AdminService adminService, AccessPackageService accessPackageService) {
+    public AdminController(
+            AdminService adminService,
+            AccessPackageService accessPackageService,
+            StudentOnboardingService onboardingService,
+            UserRepository userRepository
+    ) {
         this.adminService = adminService;
         this.accessPackageService = accessPackageService;
+        this.onboardingService = onboardingService;
+        this.userRepository = userRepository;
     }
 
     // ---- Users CRUD ----
@@ -64,6 +78,22 @@ public class AdminController {
     ) {
         adminService.deleteUser(id, userDetails == null ? "ADMIN" : userDetails.getUsername());
         return ResponseEntity.ok(Map.of("message", "User deleted successfully."));
+    }
+
+    @GetMapping("/users/onboarding-status")
+    public ResponseEntity<Map<Long, StudentOnboardingService.OnboardingStatusSummary>> getOnboardingStatuses() {
+        return ResponseEntity.ok(onboardingService.statusByUserId());
+    }
+
+    @PostMapping("/users/{id}/onboarding-code")
+    public ResponseEntity<StudentOnboardingService.IssuedOnboardingCode> issueOnboardingCode(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        User target = userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student user not found."));
+        String actor = userDetails == null ? "ADMIN" : userDetails.getUsername();
+        return ResponseEntity.ok(onboardingService.issueCodeForStudent(target, actor));
     }
 
     // ---- Overview ----

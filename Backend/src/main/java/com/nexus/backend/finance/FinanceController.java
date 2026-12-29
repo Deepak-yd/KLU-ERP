@@ -1,14 +1,20 @@
 package com.nexus.backend.finance;
 
+import com.nexus.backend.academic.SemesterCourseRegistrationService;
 import com.nexus.backend.events.DomainEventType;
 import com.nexus.backend.events.EventBusService;
+import com.nexus.backend.klerp.KlerpPortalCatalog;
+import com.nexus.backend.klerp.NoDueClearance;
+import com.nexus.backend.klerp.NoDueClearanceRepository;
 import com.nexus.backend.model.ErpModule;
 import com.nexus.backend.model.Role;
 import com.nexus.backend.model.Student;
+import com.nexus.backend.model.User;
 import com.nexus.backend.rbac.AuditService;
 import com.nexus.backend.rbac.SegregationOfDutyService;
 import com.nexus.backend.repository.StudentRepository;
 import com.nexus.backend.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -18,8 +24,13 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/finance")
@@ -33,6 +44,12 @@ public class FinanceController {
     private final SegregationOfDutyService sodService;
     private final AuditService auditService;
     private final EventBusService eventBusService;
+
+    @Autowired(required = false)
+    private PaymentTransactionRepository paymentTransactionRepository;
+
+    @Autowired(required = false)
+    private NoDueClearanceRepository noDueClearanceRepository;
 
     public FinanceController(
             FeeLedgerRepository ledgerRepository,
@@ -52,40 +69,336 @@ public class FinanceController {
         this.eventBusService = eventBusService;
     }
 
+    @GetMapping("/fee-heads")
+    @PreAuthorize("isAuthenticated()")
+    public List<KlerpPortalCatalog.KlerpFeeHeadSpec> listKlerpFeeHeads() {
+        return KlerpPortalCatalog.FEE_PAYMENT_HEADS;
+    }
+
+    @GetMapping("/fee-structure")
+    @PreAuthorize("isAuthenticated()")
+    public FeeStructureResponse getFeeStructure(
+            @RequestParam(required = false) String studentId,
+            @RequestParam(required = false) String semester,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        var actor = userRepository.findByUsername(userDetails.getUsername()).orElseThrow();
+        String targetStudent = actor.getRole() == Role.STUDENT || studentId == null || studentId.isBlank()
+                ? actor.getUsername()
+                : studentId.trim();
+
+        List<FeeLedger> items = ledgerRepository.findByStudentIdOrderByCreatedAtDesc(targetStudent).stream()
+                .peek(l -> {
+                    if (l.getSemester() == null || l.getSemester().isBlank()) {
+                        l.setSemester("2026-27 ODD");
+                    }
+                })
+                .filter(l -> semester == null || semester.isBlank() || semester.equalsIgnoreCase(l.getSemester()))
+                .toList();
+
+        double totalAmount = items.stream().mapToDouble(l -> l.getAmount() == null ? 0.0 : l.getAmount()).sum();
+        double totalPaid = items.stream().mapToDouble(l -> l.getPaidAmount() == null ? 0.0 : l.getPaidAmount()).sum();
+        double totalDue = Math.max(0.0, totalAmount - totalPaid);
+
+        return new FeeStructureResponse(
+                targetStudent,
+                semester == null || semester.isBlank() ? "ALL" : semester.trim().toUpperCase(),
+                totalAmount,
+                totalPaid,
+                totalDue,
+                totalDue <= 0.0 ? "CLEARED" : "DUES_PENDING",
+                items,
+                KlerpPortalCatalog.FEE_PAYMENT_HEADS
+        );
+    }
+
+    /**
+     * KL ERP student_fee_dues 5-table breakdown (Sem, Hostel, Transport, Fine, and Consolidated Due List).
+     */
+    @GetMapping("/student-fee-dues")
+    @PreAuthorize("isAuthenticated()")
+    @Transactional(readOnly = true)
+    public StudentFeeDuesReport getStudentFeeDuesReport(
+            @RequestParam(required = false) String studentId,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        User actor = userRepository.findByUsername(userDetails.getUsername()).orElseThrow();
+        String targetStudent = actor.getRole() == Role.STUDENT || studentId == null || studentId.isBlank()
+                ? actor.getUsername()
+                : studentId.trim();
+        User targetUser = userRepository.findByUsername(targetStudent).orElse(actor);
+        Student student = studentRepository.findByInstitutionalId(targetStudent)
+                .or(() -> studentRepository.findByUser(targetUser))
+                .orElse(null);
+
+        List<FeeLedger> allLedgers = ledgerRepository.findByStudentIdOrderByCreatedAtDesc(targetStudent);
+        Map<Long, Double> approvedWaiverByLedger = waiverRepository.findByStudentIdOrderByCreatedAtDesc(targetStudent).stream()
+                .filter(w -> "APPROVED".equalsIgnoreCase(w.getStatus()))
+                .collect(Collectors.groupingBy(
+                        FeeWaiverRequest::getLedgerId,
+                        Collectors.summingDouble(w -> w.getWaiverAmount() == null ? 0.0 : w.getWaiverAmount())
+                ));
+
+        List<PaymentTransaction> capturedTxs = paymentTransactionRepository == null
+                ? List.of()
+                : paymentTransactionRepository.findByStudentUsernameOrderByCreatedAtDesc(targetStudent).stream()
+                .filter(tx -> "CAPTURED".equalsIgnoreCase(tx.getStatus()))
+                .toList();
+
+        List<SemFeeDueRow> semFeeDues = new ArrayList<>();
+        List<HostelFeeDueRow> hostelFeeDues = new ArrayList<>();
+        List<TransportFeeDueRow> transportFeeDues = new ArrayList<>();
+        List<FineFeeDueRow> fineFeeDues = new ArrayList<>();
+
+        double semDueSum = 0.0;
+        double hostelDueSum = 0.0;
+        double transportDueSum = 0.0;
+        double reregDueSum = 0.0;
+        double bettermentDueSum = 0.0;
+        double certDueSum = 0.0;
+        double detainedDueSum = 0.0;
+        double fineDueSum = 0.0;
+        double otherDueSum = 0.0;
+
+        int semIdx = 1;
+        int hostelIdx = 1;
+        int transportIdx = 1;
+        int fineIdx = 1;
+
+        for (FeeLedger ledger : allLedgers) {
+            String rawHead = ledger.getFeeHead() == null ? "SEMESTER TUITION FEE" : ledger.getFeeHead().trim().toUpperCase(Locale.ROOT);
+            String semRaw = ledger.getSemester() == null || ledger.getSemester().isBlank() ? "2026-27 ODD" : ledger.getSemester().trim();
+            String acYear = SemesterCourseRegistrationService.parseAcademicYear(semRaw);
+            String semTerm = SemesterCourseRegistrationService.parseSemesterTerm(semRaw);
+            int studyYear = computeStudyYear(student, semRaw);
+
+            double toPay = ledger.getAmount() == null ? 0.0 : ledger.getAmount();
+            double paid = ledger.getPaidAmount() == null ? 0.0 : ledger.getPaidAmount();
+            double due = Math.max(0.0, toPay - paid);
+            double waiver = approvedWaiverByLedger.getOrDefault(ledger.getId(), 0.0);
+            double grossBeforeConcession = toPay + waiver;
+            String receipts = formatReceiptDetails(ledger, capturedTxs);
+
+            if (rawHead.contains("HOSTEL") || rawHead.contains("POWER METER")) {
+                hostelDueSum += due;
+                String campusName = targetUser.getHostelBlock() != null && !targetUser.getHostelBlock().isBlank() ? "KLVZA" : " ";
+                String roomType = targetUser.getRoomNumber() != null && !targetUser.getRoomNumber().isBlank() ? targetUser.getHostelBlock() + " - " + targetUser.getRoomNumber() : "Allocated Room";
+                boolean mess = rawHead.contains("MESS");
+                boolean elec = rawHead.contains("ELECTRIC") || rawHead.contains("POWER");
+                boolean reg = rawHead.contains("REG");
+                hostelFeeDues.add(new HostelFeeDueRow(
+                        hostelIdx++, acYear, studyYear, semTerm, campusName, roomType,
+                        (!mess && !elec && !reg) ? toPay : 0.0,
+                        reg ? toPay : 0.0,
+                        elec ? toPay : 0.0,
+                        mess ? toPay : 0.0,
+                        toPay, paid, waiver, due, receipts
+                ));
+            } else if (rawHead.contains("TRANSPORT") || rawHead.contains("BUS")) {
+                transportDueSum += due;
+                transportFeeDues.add(new TransportFeeDueRow(
+                        transportIdx++, acYear, studyYear, semTerm, toPay, paid, waiver, due, receipts
+                ));
+            } else if (rawHead.contains("FINE") || rawHead.contains("NODUE") || rawHead.contains("NO DUE") || rawHead.contains("DUE") || rawHead.contains("PENALTY")) {
+                fineDueSum += due;
+                fineFeeDues.add(new FineFeeDueRow(
+                        fineIdx++, acYear, studyYear, semTerm,
+                        ledger.getFeeHead() + "::Amount To Pay:" + Math.round(toPay),
+                        paid, due, receipts
+                ));
+            } else {
+                if (rawHead.contains("RE REG") || rawHead.contains("REREG")) {
+                    reregDueSum += due;
+                } else if (rawHead.contains("BETTER")) {
+                    bettermentDueSum += due;
+                } else if (rawHead.contains("CERTIFICAT") || rawHead.contains("COURSERA")) {
+                    certDueSum += due;
+                } else if (rawHead.contains("DETAIN")) {
+                    detainedDueSum += due;
+                } else if (rawHead.contains("TUITION") || rawHead.contains("SEM") || rawHead.contains("EXAM")) {
+                    semDueSum += due;
+                } else {
+                    otherDueSum += due;
+                }
+                semFeeDues.add(new SemFeeDueRow(
+                        semIdx++, acYear, studyYear, semTerm,
+                        grossBeforeConcession, waiver, toPay, paid, due, receipts
+                ));
+            }
+        }
+
+        NoDueClearance noDue = noDueClearanceRepository == null
+                ? null
+                : noDueClearanceRepository.findByStudentUsername(targetStudent).orElse(null);
+        double totalConsolidated = semDueSum + hostelDueSum + transportDueSum
+                + reregDueSum + bettermentDueSum + certDueSum + detainedDueSum + fineDueSum + otherDueSum;
+
+        ConsolidatedDueSummary consolidated = new ConsolidatedDueSummary(
+                semDueSum, hostelDueSum, transportDueSum, reregDueSum, bettermentDueSum,
+                certDueSum, detainedDueSum, fineDueSum, otherDueSum, totalConsolidated,
+                noDue == null ? "NOT_APPLIED" : noDue.getStatus()
+        );
+
+        return new StudentFeeDuesReport(
+                targetStudent,
+                student != null ? student.getName() : targetUser.getName(),
+                computeStudyYear(student, "2026-27 ODD"),
+                semFeeDues,
+                hostelFeeDues,
+                transportFeeDues,
+                fineFeeDues,
+                consolidated
+        );
+    }
+
+    /**
+     * KL ERP make_payment payment order options & DepDrop bank list for a fee head.
+     */
+    @GetMapping("/payment-options")
+    @PreAuthorize("isAuthenticated()")
+    public PaymentOrderOptionsResponse getPaymentOptions(
+            @RequestParam(required = false) String feeHead,
+            @RequestParam(required = false, defaultValue = "KLVZA") String campusId,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        User actor = userRepository.findByUsername(userDetails.getUsername()).orElseThrow();
+        Student student = studentRepository.findByUser(actor).orElse(null);
+        String resolvedFeeHead = feeHead == null || feeHead.isBlank() ? "HOSTEL" : feeHead.trim();
+        return new PaymentOrderOptionsResponse(
+                resolvedFeeHead,
+                campusId,
+                SemesterCourseRegistrationService.AVAILABLE_ACADEMIC_YEARS,
+                List.of(1, 2, 3, 4),
+                List.of("Odd Sem", "Even Sem", "Summer Term"),
+                KlerpPortalCatalog.childItemsForFeeHead(resolvedFeeHead),
+                KlerpPortalCatalog.PAYMENT_GATEWAY_BANKS,
+                List.of("INR"),
+                KlerpPortalCatalog.PAYMENT_STEPS,
+                actor.getEmail(),
+                actor.getPhone(),
+                computeStudyYear(student, "2026-27 ODD")
+        );
+    }
+
+    /**
+     * KL ERP getchild_isvariable equivalent: returns whether amount is fixed or variable for a payment child item.
+     */
+    @GetMapping("/payment-options/child-amount")
+    @PreAuthorize("isAuthenticated()")
+    public ChildAmountQuote getChildItemQuote(
+            @RequestParam Integer childId,
+            @RequestParam(required = false) String semester,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        KlerpPortalCatalog.FeePaymentChildItemSpec spec = KlerpPortalCatalog.findPaymentChildItem(childId);
+        if (spec == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown KL ERP payment child item: " + childId);
+        }
+        if (!spec.variableAmount() && spec.fixedAmount() != null) {
+            return new ChildAmountQuote(spec.childId(), spec.label(), false, spec.fixedAmount(), "Fixed fee schedule");
+        }
+        double matchedDue = ledgerRepository.findByStudentIdOrderByCreatedAtDesc(userDetails.getUsername()).stream()
+                .filter(l -> semester == null || semester.isBlank()
+                        || SemesterCourseRegistrationService.matchesYearAndSemester(l.getSemester(), null, semester))
+                .filter(l -> l.getFeeHead() != null && (l.getFeeHead().toUpperCase(Locale.ROOT).contains(spec.feeHeadCode())
+                        || l.getFeeHead().toUpperCase(Locale.ROOT).contains(spec.label().toUpperCase(Locale.ROOT))))
+                .mapToDouble(l -> Math.max(0.0, (l.getAmount() == null ? 0.0 : l.getAmount()) - (l.getPaidAmount() == null ? 0.0 : l.getPaidAmount())))
+                .sum();
+        return new ChildAmountQuote(
+                spec.childId(),
+                spec.label(),
+                true,
+                matchedDue,
+                matchedDue > 0 ? "Prefilled from open ERP demand" : "Enter variable payable INR amount"
+        );
+    }
+
+    private int computeStudyYear(Student student, String semRaw) {
+        if (student == null || student.getAdmissionYear() == null) {
+            return 1;
+        }
+        String acYear = SemesterCourseRegistrationService.parseAcademicYear(semRaw);
+        int startYear = LocalDateTime.now().getYear();
+        if (acYear.length() >= 4) {
+            try {
+                startYear = Integer.parseInt(acYear.substring(0, 4));
+            } catch (NumberFormatException ignored) {}
+        }
+        return Math.max(1, Math.min(5, (startYear - student.getAdmissionYear()) + 1));
+    }
+
+    private String formatReceiptDetails(FeeLedger ledger, List<PaymentTransaction> capturedTxs) {
+        List<String> parts = new ArrayList<>();
+        for (PaymentTransaction tx : capturedTxs) {
+            if (ledger.getId() != null && ledger.getId().equals(tx.getDemandId())) {
+                String dt = tx.getUpdatedAt() != null ? tx.getUpdatedAt().toLocalDate().toString()
+                        : (tx.getCreatedAt() != null ? tx.getCreatedAt().toLocalDate().toString() : "TODAY");
+                long amtInr = tx.getAmountPaise() == null ? 0L : Math.round(tx.getAmountPaise() / 100.0);
+                parts.add("Order Date:" + dt + "::Receipt No:" + tx.getReceiptNo() + "::Transaction Amount:" + amtInr);
+            }
+        }
+        if (parts.isEmpty() && ledger.getReceiptNo() != null && !ledger.getReceiptNo().isBlank()) {
+            String dt = ledger.getCreatedAt() != null ? ledger.getCreatedAt().toLocalDate().toString() : "TODAY";
+            parts.add("Order Date:" + dt + "::Receipt No:" + ledger.getReceiptNo() + "::Transaction Amount:" + Math.round(ledger.getPaidAmount() == null ? 0.0 : ledger.getPaidAmount()));
+        }
+        return String.join(", ", parts);
+    }
+
     @GetMapping("/fees")
     @PreAuthorize("isAuthenticated()")
     @Transactional
-    public List<FeeLedger> getFees(@AuthenticationPrincipal UserDetails userDetails) {
+    public List<FeeLedger> getFees(
+            @RequestParam(required = false) String academicYear,
+            @RequestParam(required = false) String semester,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
         var user = userRepository.findByUsername(userDetails.getUsername()).orElseThrow();
+        List<FeeLedger> list;
         if (user.getRole() == Role.STUDENT) {
-            List<FeeLedger> current = ledgerRepository.findByStudentIdOrderByCreatedAtDesc(user.getUsername());
+            list = ledgerRepository.findByStudentIdOrderByCreatedAtDesc(user.getUsername());
             Student student = studentRepository.findByUser(user).orElse(null);
-            boolean hasOpenDemand = current.stream()
+            boolean hasOpenDemand = list.stream()
                     .anyMatch(l -> "DUE".equalsIgnoreCase(l.getStatus()) || "PARTIAL".equalsIgnoreCase(l.getStatus()));
             if (!hasOpenDemand && student != null && student.getFeeDue() != null && student.getFeeDue() > 0) {
                 ledgerRepository.save(FeeLedger.builder()
                         .studentId(user.getUsername())
                         .feeHead("SEMESTER TUITION FEE")
+                        .semester("2026-27 ODD")
                         .amount(student.getFeeDue())
                         .paidAmount(0.0)
                         .status("DUE")
                         .collectedBy("SYSTEM")
                         .createdAt(LocalDateTime.now())
                         .build());
-                current = ledgerRepository.findByStudentIdOrderByCreatedAtDesc(user.getUsername());
+                list = ledgerRepository.findByStudentIdOrderByCreatedAtDesc(user.getUsername());
             }
-            return current;
+        } else {
+            list = ledgerRepository.findAll();
         }
-        return ledgerRepository.findAll();
+        boolean allY = academicYear == null || academicYear.isBlank() || "All Years".equalsIgnoreCase(academicYear.trim());
+        boolean allS = semester == null || semester.isBlank() || "All Semesters".equalsIgnoreCase(semester.trim());
+        return list.stream()
+                .peek(l -> {
+                    if (l.getSemester() == null || l.getSemester().isBlank()) {
+                        l.setSemester("2026-27 ODD");
+                    }
+                })
+                .filter(l -> (allY && allS) || com.nexus.backend.academic.SemesterCourseRegistrationService
+                        .matchesYearAndSemester(l.getSemester(), academicYear, semester))
+                .toList();
     }
 
     @PostMapping("/fees/demand")
     @PreAuthorize("hasRole('ADMIN')")
     public FeeLedger createDemand(@RequestBody FeeDemandRequest request, @AuthenticationPrincipal UserDetails userDetails) {
         sodService.assertPeriodOpen(ErpModule.FEES, "CURRENT");
+        String sem = (request.semester() == null || request.semester().isBlank())
+                ? "2026-27 ODD"
+                : request.semester().trim().toUpperCase();
         FeeLedger saved = ledgerRepository.save(FeeLedger.builder()
                 .studentId(request.studentId())
                 .feeHead(request.feeHead())
+                .semester(sem)
                 .amount(request.amount())
                 .paidAmount(0.0)
                 .status("DUE")
@@ -215,7 +528,119 @@ public class FinanceController {
         studentRepository.save(student);
     }
 
-    public record FeeDemandRequest(String studentId, String feeHead, Double amount) {}
+    public record FeeDemandRequest(String studentId, String feeHead, Double amount, String semester) {}
     public record FeePayRequest(Double amount) {}
     public record WaiverApplyRequest(Long ledgerId, Double waiverAmount, String reason) {}
+    public record FeeStructureResponse(
+            String studentId,
+            String semester,
+            double totalAmount,
+            double totalPaid,
+            double totalDue,
+            String clearanceStatus,
+            List<FeeLedger> items,
+            List<KlerpPortalCatalog.KlerpFeeHeadSpec> availableFeeHeads
+    ) {}
+
+    public record SemFeeDueRow(
+            int rowNo,
+            String academicYear,
+            int yearOfStudy,
+            String semester,
+            double totalAmountWithoutConcession,
+            double totalConcessionAmount,
+            double toPay,
+            double paid,
+            double duePayment,
+            String receiptDetails
+    ) {}
+
+    public record HostelFeeDueRow(
+            int rowNo,
+            String academicYear,
+            int yearOfStudy,
+            String semester,
+            String campusName,
+            String roomType,
+            double roomRent,
+            double roomRegistrationFee,
+            double electricityDeposit,
+            double messFee,
+            double toPay,
+            double paid,
+            double feeWaiver,
+            double duePayment,
+            String receiptDetails
+    ) {}
+
+    public record TransportFeeDueRow(
+            int rowNo,
+            String academicYear,
+            int yearOfStudy,
+            String semester,
+            double toPay,
+            double paid,
+            double feeWaiver,
+            double duePayment,
+            String receiptDetails
+    ) {}
+
+    public record FineFeeDueRow(
+            int rowNo,
+            String academicYear,
+            int yearOfStudy,
+            String semester,
+            String toPayList,
+            double paid,
+            double duePayment,
+            String receiptDetails
+    ) {}
+
+    public record ConsolidatedDueSummary(
+            double semFeeDue,
+            double hostelFeeDue,
+            double transportFeeDue,
+            double reregistrationFeeDue,
+            double bettermentFeeDue,
+            double certificationFeeDue,
+            double detainedFeeDue,
+            double fineDue,
+            double otherFeeDue,
+            double totalConsolidatedDue,
+            String noDueStatus
+    ) {}
+
+    public record StudentFeeDuesReport(
+            String universityId,
+            String studentName,
+            int currentYearOfStudy,
+            List<SemFeeDueRow> semFeeDues,
+            List<HostelFeeDueRow> hostelFeeDues,
+            List<TransportFeeDueRow> transportFeeDues,
+            List<FineFeeDueRow> fineFeeDues,
+            ConsolidatedDueSummary consolidatedDueList
+    ) {}
+
+    public record PaymentOrderOptionsResponse(
+            String feeHead,
+            String campusId,
+            List<String> academicYears,
+            List<Integer> studyYears,
+            List<String> semesters,
+            List<KlerpPortalCatalog.FeePaymentChildItemSpec> childItems,
+            List<KlerpPortalCatalog.PaymentGatewayBankSpec> banks,
+            List<String> currencies,
+            List<String> steps,
+            String defaultEmail,
+            String defaultPhone,
+            int defaultStudyYear
+    ) {}
+
+    public record ChildAmountQuote(
+            int childId,
+            String label,
+            boolean isVariable,
+            double amount,
+            String note
+    ) {}
 }

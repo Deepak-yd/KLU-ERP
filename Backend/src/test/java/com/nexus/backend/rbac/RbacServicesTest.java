@@ -45,6 +45,7 @@ class RbacServicesTest {
         User student = User.builder().id(2L).username("26000010001").role(Role.STUDENT).active(true).build();
         User faculty = User.builder().id(3L).username("FAC010001").role(Role.FACULTY).active(true).build();
         User warden = User.builder().id(4L).username("WRD0001").role(Role.WARDEN).active(true).build();
+        User admission = User.builder().id(5L).username("ADM0001").role(Role.ADMISSION).active(true).build();
 
         // Student: view-only on academics
         assertTrue(service.hasPermission(student, ErpModule.LMS, PermissionAction.VIEW));
@@ -66,6 +67,13 @@ class RbacServicesTest {
         assertTrue(service.hasPermission(warden, ErpModule.HOSTEL, PermissionAction.APPROVE));
         assertTrue(service.hasPermission(warden, ErpModule.HOSTEL, PermissionAction.DELETE));
         assertFalse(service.hasPermission(warden, ErpModule.EXAMINATION, PermissionAction.EDIT));
+
+        // Admission: admission registration + fees + student records view
+        assertTrue(service.hasPermission(admission, ErpModule.ADMISSION, PermissionAction.CREATE));
+        assertTrue(service.hasPermission(admission, ErpModule.ADMISSION, PermissionAction.APPROVE));
+        assertTrue(service.hasPermission(admission, ErpModule.STUDENT_RECORDS, PermissionAction.VIEW));
+        assertTrue(service.hasPermission(admission, ErpModule.FEES, PermissionAction.CREATE));
+        assertFalse(service.hasPermission(admission, ErpModule.USER_CONFIG, PermissionAction.DELETE));
     }
 
     @Test

@@ -3,7 +3,7 @@ import { Upload } from 'lucide-react';
 import API_BASE_URL from '../../config';
 
 const MaterialUploadForm = ({ courses, onUploaded, onError }) => {
-  const [form, setForm] = useState({ title: '', description: '', materialType: 'NOTES', courseId: '', externalUrl: '' });
+  const [form, setForm] = useState({ title: '', description: '', materialType: 'NOTES', courseId: '', semester: '2026-27 ODD', externalUrl: '' });
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
 
@@ -18,6 +18,7 @@ const MaterialUploadForm = ({ courses, onUploaded, onError }) => {
       fd.append('title', form.title);
       fd.append('description', form.description || '');
       fd.append('materialType', form.materialType);
+      fd.append('semester', form.semester || '2026-27 ODD');
       if (form.courseId) fd.append('courseId', form.courseId);
       if (form.externalUrl) fd.append('externalUrl', form.externalUrl);
       if (file) fd.append('file', file);
@@ -31,7 +32,7 @@ const MaterialUploadForm = ({ courses, onUploaded, onError }) => {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.message || `Upload failed (${res.status})`);
       }
-      setForm({ title: '', description: '', materialType: 'NOTES', courseId: '', externalUrl: '' });
+      setForm({ title: '', description: '', materialType: 'NOTES', courseId: '', semester: '2026-27 ODD', externalUrl: '' });
       setFile(null);
       await onUploaded();
     } catch (err) {
@@ -48,7 +49,7 @@ const MaterialUploadForm = ({ courses, onUploaded, onError }) => {
         <span>Upload Study Material / Notice for Students</span>
       </div>
       <input required placeholder="Material title (e.g. Unit 1 Notes)" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className={inputClass} />
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-3 gap-2">
         <select value={form.materialType} onChange={(e) => setForm({ ...form, materialType: e.target.value })} className={inputClass}>
           <option value="NOTES">Notes / PDF</option>
           <option value="SYLLABUS">Syllabus</option>
@@ -58,6 +59,12 @@ const MaterialUploadForm = ({ courses, onUploaded, onError }) => {
         <select value={form.courseId} onChange={(e) => setForm({ ...form, courseId: e.target.value })} className={inputClass}>
           <option value="">All / General Course</option>
           {courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <select value={form.semester} onChange={(e) => setForm({ ...form, semester: e.target.value })} className={inputClass}>
+          <option value="2026-27 ODD">2026-27 ODD</option>
+          <option value="2026-27 EVEN">2026-27 EVEN</option>
+          <option value="2027-28 ODD">2027-28 ODD</option>
+          <option value="2027-28 EVEN">2027-28 EVEN</option>
         </select>
       </div>
       <textarea rows={2} placeholder="Description or instructions" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className={inputClass} />

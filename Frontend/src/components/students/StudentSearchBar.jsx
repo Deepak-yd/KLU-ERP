@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, RotateCcw, Search, X } from 'lucide-react';
+import { ACADEMIC_YEARS, SEMESTER_TERMS } from '../../utils/academicTerm.js';
 
-const ACADEMIC_YEARS = ['All Years', '2026-2027', '2025-2026', '2024-2025', '2023-2024'];
-const SEMESTERS = ['All Semesters', 'Odd Sem', 'Even Sem', 'Summer Term'];
+const YEAR_OPTIONS = ['All Years', ...ACADEMIC_YEARS];
+const SEMESTERS = ['All Semesters', ...SEMESTER_TERMS];
 
 const StudentSearchBar = ({
   students = [],
@@ -145,7 +146,7 @@ const StudentSearchBar = ({
               onChange={(e) => onChangeAcademicYear?.(e.target.value)}
               className="w-full rounded-xl border border-white/15 bg-white/5 px-3.5 py-3 text-sm font-semibold text-white outline-none focus:border-red-500"
             >
-              {ACADEMIC_YEARS.map((y) => <option key={y} value={y}>{y}</option>)}
+              {YEAR_OPTIONS.map((y) => <option key={y} value={y}>{y}</option>)}
             </select>
           </label>
           <label className="block w-full lg:w-44">

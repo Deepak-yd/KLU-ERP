@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Bell, Check, Menu, Moon, Palette, Search, Sun, X } from 'lucide-react';
+import { Check, Menu, Moon, Palette, Search, Sun, X } from 'lucide-react';
 import { ACCENT_OPTIONS, useTheme } from '../../context/ThemeContext.jsx';
+import { useRbac } from '../../context/RbacContext.jsx';
+import { apiFetch } from '../../utils/api.js';
+import NotificationPopover from './NotificationPopover.jsx';
 
 const TopHeader = ({
   user,
@@ -14,10 +17,37 @@ const TopHeader = ({
   onToggleSidebar,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [menuSearchHits, setMenuSearchHits] = useState([]);
   const [isAppearanceOpen, setIsAppearanceOpen] = useState(false);
   const searchInputRef = useRef(null);
   const navigate = useNavigate();
   const { isDarkMode, setIsDarkMode, accentColor, setAccentColor } = useTheme();
+  const { can } = useRbac();
+
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      setMenuSearchHits([]);
+      return undefined;
+    }
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await apiFetch(`/api/klerp/menu-search?q=${encodeURIComponent(trimmed)}`);
+        if (!active || !Array.isArray(res)) return;
+        const allowed = res.filter(
+          (item) => !item.moduleCode || can({ module: item.moduleCode, action: 'VIEW' })
+        );
+        setMenuSearchHits(allowed.slice(0, 10));
+      } catch {
+        if (active) setMenuSearchHits([]);
+      }
+    }, 150);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery, can]);
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -76,23 +106,38 @@ const TopHeader = ({
                 exit={{ opacity: 0, y: -6, scale: 0.97 }}
                 className="absolute left-0 top-12 w-72 rounded-2xl border border-white/10 bg-[#0b0b0f]/95 backdrop-blur-xl p-2 shadow-2xl z-50 max-h-64 overflow-y-auto"
               >
-                {activeMenu
-                  .flatMap((g) => g.items)
-                  .filter((i) => i.label.toLowerCase().includes(searchQuery.toLowerCase()))
-                  .slice(0, 12)
-                  .map((item) => (
+                {(() => {
+                  const localMatches = activeMenu
+                    .flatMap((g) => g.items)
+                    .filter((i) => i.label.toLowerCase().includes(searchQuery.toLowerCase()))
+                    .map((i) => ({ label: i.label, path: i.path, sectionLabel: 'Portal' }));
+                  const remoteMatches = menuSearchHits.map((m) => ({
+                    label: m.label,
+                    path: m.nexusPath,
+                    sectionLabel: m.sectionLabel,
+                  }));
+                  const combined = [...localMatches, ...remoteMatches];
+                  const seen = new Set();
+                  return combined.filter((item) => {
+                    const key = `${item.label}|${item.path}`;
+                    if (seen.has(key)) return false;
+                    seen.add(key);
+                    return true;
+                  }).slice(0, 12).map((item) => (
                     <button
-                      key={item.label}
+                      key={`${item.label}-${item.path}`}
                       type="button"
                       onClick={() => {
                         setSearchQuery('');
                         navigate(item.path);
                       }}
-                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:bg-red-600 hover:text-white transition-colors"
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:bg-red-600 hover:text-white transition-colors flex items-center justify-between gap-2"
                     >
-                      {item.label}
+                      <span className="truncate">{item.label}</span>
+                      <span className="text-[9px] uppercase tracking-wider text-slate-400">{item.sectionLabel}</span>
                     </button>
-                  ))}
+                  ));
+                })()}
               </motion.div>
             )}
           </AnimatePresence>
@@ -158,9 +203,7 @@ const TopHeader = ({
               )}
             </AnimatePresence>
           </div>
-          <button className="p-3 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/10" aria-label="Notifications">
-            <Bell size={18} className="text-slate-400" />
-          </button>
+          <NotificationPopover />
           <div className="hidden sm:block text-right">
             <p className="text-xs font-bold text-white leading-none">{user.name || user.username}</p>
             <p className="text-[10px] text-slate-400 mt-1">{user.username}</p>

@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Activity, Building2, CheckCircle2, Edit2, FileText, GraduationCap,
-  Lock, Package, Plus, Search, ShieldCheck, Trash2, Unlock, User
+  KeyRound, Lock, Package, Plus, Search, ShieldCheck, Trash2, Unlock, User, UserPlus
 } from 'lucide-react';
 import API_BASE_URL from '../../config';
 import Badge from '../../components/ui/Badge.jsx';
@@ -11,6 +12,7 @@ import SummaryStatCard from '../../components/ui/SummaryStatCard.jsx';
 import UserFormModal, { ADMIN_ROLES, DEPARTMENTS } from '../../components/admin/UserFormModal.jsx';
 import UserDeleteModal from '../../components/admin/UserDeleteModal.jsx';
 import ProfileExtendedEditModal from '../../components/profile/ProfileExtendedEditModal.jsx';
+import AdmissionCredentialsCard from '../../components/admissions/AdmissionCredentialsCard.jsx';
 import { buildPermissionMatrix } from '../../components/admin/PermissionMatrixTable.jsx';
 
 const ROLE_BADGE_CLASS = {
@@ -18,6 +20,7 @@ const ROLE_BADGE_CLASS = {
   STUDENT: 'bg-sky-500/15 text-sky-400',
   FACULTY: 'bg-emerald-500/15 text-emerald-400',
   WARDEN: 'bg-amber-500/15 text-amber-400',
+  ADMISSION: 'bg-purple-500/15 text-purple-400',
 };
 
 const emptyForm = (defaultPackageId = '') => ({
@@ -66,6 +69,7 @@ const request = async (path, options = {}) => {
 const numericOrNull = (value) => (value === '' || value == null ? null : Number(value));
 
 const AdminUsers = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [users, setUsers] = useState([]);
   const [overview, setOverview] = useState(null);
   const [packages, setPackages] = useState([]);
@@ -83,6 +87,8 @@ const AdminUsers = () => {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [extendedTarget, setExtendedTarget] = useState(null);
+  const [onboardingStatuses, setOnboardingStatuses] = useState({});
+  const [issuedOnboarding, setIssuedOnboarding] = useState(null);
 
   const currentUser = useMemo(() => JSON.parse(localStorage.getItem('user') || '{}'), []);
 
@@ -109,11 +115,13 @@ const AdminUsers = () => {
       Promise.all([
         request(`/api/admin/users?${params.toString()}`),
         request('/api/admin/overview'),
+        request('/api/admin/users/onboarding-status').catch(() => ({})),
       ])
-        .then(([userRows, overviewData]) => {
+        .then(([userRows, overviewData, onboardingMap]) => {
           if (!active) return;
           setUsers(Array.isArray(userRows) ? userRows : []);
           setOverview(overviewData);
+          setOnboardingStatuses(onboardingMap || {});
         })
         .catch((loadError) => {
           if (active) setError(loadError.message);
@@ -142,17 +150,30 @@ const AdminUsers = () => {
     [packages, form.packageId]
   );
 
-  const openCreate = () => {
-    const defPkg = defaultPackageForRole('STUDENT');
+  const openCreate = (presetRole = 'STUDENT') => {
+    const targetRole = ADMIN_ROLES.includes(presetRole) ? presetRole : 'STUDENT';
+    const defPkg = defaultPackageForRole(targetRole);
     setEditingUserId(null);
     setForm({
       ...emptyForm(defPkg ? String(defPkg.id) : ''),
+      role: targetRole,
+      department: targetRole === 'ADMISSION' ? 'ADMISSIONS' : (targetRole === 'WARDEN' ? 'HOSTEL' : DEPARTMENTS[0]),
       permissionOverrides: buildPermissionMatrix(modules, defPkg?.permissions || []),
     });
     setError('');
     setNotice('');
     setIsModalOpen(true);
   };
+
+  useEffect(() => {
+    const createRole = searchParams.get('createRole');
+    if (createRole && ADMIN_ROLES.includes(createRole) && packages.length > 0 && modules.length > 0) {
+      openCreate(createRole);
+      const next = new URLSearchParams(searchParams);
+      next.delete('createRole');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, packages.length, modules.length]);
 
   const openEdit = async (user) => {
     setError('');
@@ -198,7 +219,7 @@ const AdminUsers = () => {
       packageId: defPkg ? String(defPkg.id) : current.packageId,
       department: (newRole === 'STUDENT' || newRole === 'FACULTY')
         ? (DEPARTMENTS.includes(current.department) ? current.department : DEPARTMENTS[0])
-        : (newRole === 'WARDEN' ? 'HOSTEL' : 'ADMIN'),
+        : (newRole === 'WARDEN' ? 'HOSTEL' : (newRole === 'ADMISSION' ? 'ADMISSIONS' : 'ADMIN')),
       permissionOverrides: buildPermissionMatrix(modules, defPkg?.permissions || []),
     }));
   };
@@ -331,6 +352,19 @@ const AdminUsers = () => {
     }
   };
 
+  const issueStudentOnboardingCode = async (u) => {
+    setError('');
+    setNotice('');
+    try {
+      const issued = await request(`/api/admin/users/${u.id}/onboarding-code`, { method: 'POST' });
+      setIssuedOnboarding(issued);
+      setNotice(`Issued single-use onboarding verification code for ${issued.universityId}.`);
+      setRefreshKey((v) => v + 1);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const confirmDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
@@ -354,14 +388,24 @@ const AdminUsers = () => {
       <PageHeader
         title="User"
         accent="Management."
-        subtitle="Full CRUD control for Admin, Student, Faculty, and Warden accounts, including access packages and per-user permissions."
+        subtitle="Full CRUD control for Admin, Student, Faculty, Warden, and Admission accounts, including access packages and student onboarding codes."
         actions={(
-          <button
-            onClick={openCreate}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-6 py-4 text-xs font-black uppercase tracking-widest text-white transition hover:bg-red-700"
-          >
-            <Plus size={16} /> Create User
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => openCreate('ADMISSION')}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-purple-500/40 bg-purple-500/15 px-5 py-4 text-xs font-black uppercase tracking-widest text-purple-200 transition hover:bg-purple-500/25"
+            >
+              <UserPlus size={16} /> Create Admission Role
+            </button>
+            <button
+              type="button"
+              onClick={() => openCreate('STUDENT')}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-6 py-4 text-xs font-black uppercase tracking-widest text-white transition hover:bg-red-700"
+            >
+              <Plus size={16} /> Create User
+            </button>
+          </div>
         )}
       />
 
@@ -372,12 +416,18 @@ const AdminUsers = () => {
         </div>
       )}
 
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <AdmissionCredentialsCard
+        issued={issuedOnboarding}
+        onDismiss={() => setIssuedOnboarding(null)}
+      />
+
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <SummaryStatCard icon={User} label="Total Users" value={overview?.totalUsers} />
         <SummaryStatCard icon={ShieldCheck} label="Admins" value={overview?.totalAdmins} />
         <SummaryStatCard icon={GraduationCap} label="Students" value={overview?.totalStudents} />
         <SummaryStatCard icon={Activity} label="Faculty" value={overview?.totalFaculty} />
         <SummaryStatCard icon={Building2} label="Wardens" value={overview?.totalWardens} />
+        <SummaryStatCard icon={UserPlus} label="Admissions" value={overview?.totalAdmissions} />
       </section>
 
       <Card className="border-white/5 bg-white dark:bg-[#0a0a0b]">
@@ -472,6 +522,16 @@ const AdminUsers = () => {
                       >
                         <FileText size={12} /> Details
                       </button>
+                      {u.role === 'STUDENT' && (
+                        <button
+                          onClick={() => issueStudentOnboardingCode(u)}
+                          title={onboardingStatuses[u.id]?.onboardingCompleted ? 'Regenerate single-use onboarding code to reopen student edits' : 'Issue single-use student onboarding verification code'}
+                          className="inline-flex items-center gap-1 rounded-lg border border-purple-500/30 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-purple-300 hover:bg-purple-500/10"
+                        >
+                          <KeyRound size={12} />
+                          {onboardingStatuses[u.id]?.onboardingCompleted ? 'Reissue Code' : 'Onboarding Code'}
+                        </button>
+                      )}
                       <button
                         onClick={() => toggleSuspension(u)}
                         disabled={u.username === currentUser.username}

@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import AcademicTermFilter from '../../components/academic/AcademicTermFilter.jsx';
 import { Trash2, CheckCircle2 } from 'lucide-react';
 import { apiFetch } from '../../utils/api.js';
 import { useRbac } from '../../context/RbacContext.jsx';
@@ -10,6 +11,8 @@ import MaterialEditModal from '../../components/lms/MaterialEditModal.jsx';
 
 const InstructorCourses = () => {
   const { can } = useRbac();
+  const [academicYear, setAcademicYear] = useState('All Years');
+  const [semesterTerm, setSemesterTerm] = useState('All Semesters');
   const [courses, setCourses] = useState([]);
   const [materials, setMaterials] = useState([]);
   const [assignments, setAssignments] = useState([]);
@@ -23,12 +26,14 @@ const InstructorCourses = () => {
   const canDeleteMaterial = can({ module: 'LMS', action: 'DELETE' });
   const canCreateAssign = can({ module: 'LMS', action: 'CREATE' });
 
-  const loadAll = async () => {
+  const loadAll = useCallback(async () => {
     try {
+      const params = new URLSearchParams({ academicYear, semester: semesterTerm });
+      const qs = `?${params.toString()}`;
       const [cRows, mRows, aRows] = await Promise.all([
-        apiFetch('/api/lms/courses').catch(() => []),
-        apiFetch('/api/lms/materials').catch(() => []),
-        apiFetch('/api/lms/assignments').catch(() => []),
+        apiFetch(`/api/lms/courses${qs}`).catch(() => []),
+        apiFetch(`/api/lms/materials${qs}`).catch(() => []),
+        apiFetch(`/api/lms/assignments${qs}`).catch(() => []),
       ]);
       setCourses(Array.isArray(cRows) ? cRows : []);
       setMaterials(Array.isArray(mRows) ? mRows : []);
@@ -39,11 +44,11 @@ const InstructorCourses = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [academicYear, semesterTerm]);
 
   useEffect(() => {
     loadAll();
-  }, []);
+  }, [loadAll]);
 
   const handleSaveMaterialEdit = async (e) => {
     e.preventDefault();
@@ -97,6 +102,13 @@ const InstructorCourses = () => {
         accent="Assignments."
         subtitle="Upload study materials, lecture notes, and publish assignments for students."
         viewOnly={!canUploadMaterial && !canEditMaterial && !canCreateAssign}
+      />
+
+      <AcademicTermFilter
+        academicYear={academicYear}
+        semesterTerm={semesterTerm}
+        onChangeAcademicYear={setAcademicYear}
+        onChangeSemesterTerm={setSemesterTerm}
       />
 
       {error && <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</div>}

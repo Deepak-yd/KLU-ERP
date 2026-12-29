@@ -69,6 +69,11 @@ export const MODULE_METADATA = {
     category: 'Administration',
     description: 'User CRUD, access packages, permission overrides, and governance.',
   },
+  ADMISSION: {
+    label: 'Admissions Desk',
+    category: 'Admissions',
+    description: 'Student registration, ₹15,000 Razorpay fee, sequential University IDs & onboarding verification codes.',
+  },
 };
 
 export function resolveModuleDestination(moduleKey, { role, permissions } = {}) {
@@ -82,9 +87,11 @@ export function resolveModuleDestination(moduleKey, { role, permissions } = {}) 
       return { path: '/portal/dashboard', label: 'Dashboard', mode: 'Overview' };
     case 'USER_CONFIG':
       return { path: '/portal/admin/users', label: 'User Management', mode: 'Full Control' };
+    case 'ADMISSION':
+      return { path: '/portal/admissions', label: 'Admissions Desk', mode: canMutate ? 'Register & Issue IDs' : 'View Only' };
     case 'STUDENT_RECORDS':
       if (role === 'STUDENT' && scope === 'SELF') {
-        return { path: '/portal/student/academic', label: 'My Academic Record', mode: canMutate ? 'Manage' : 'View Only' };
+        return { path: '/portal/lms/courses', label: 'Courses & Subjects', mode: 'View Only' };
       }
       return { path: '/portal/student-records', label: role === 'FACULTY' ? 'Student Information' : 'Student Records', mode: canMutate ? 'Edit' : 'View Only' };
     case 'CURRICULUM':

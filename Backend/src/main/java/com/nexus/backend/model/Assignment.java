@@ -27,6 +27,9 @@ public class Assignment {
     private String priority; // ENUM as String: Low, Medium, High, Critical
     private String status;   // ENUM as String: ACTIVE, ARCHIVED, DRAFT
 
+    @Column(length = 64)
+    private String semester;
+
     @ManyToOne
     @JoinColumn(name = "courseId")
     private Course course;

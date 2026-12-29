@@ -1,5 +1,8 @@
 package com.nexus.backend.controller;
 
+import com.nexus.backend.academic.CourseRegistration;
+import com.nexus.backend.academic.CourseRegistrationRepository;
+import com.nexus.backend.academic.SemesterCourseRegistrationService;
 import com.nexus.backend.dto.ProfileResponse;
 import com.nexus.backend.dto.StudentAttendanceResponse;
 import com.nexus.backend.dto.StudentDossierResponse;
@@ -51,6 +54,8 @@ public class StudentController {
     private TimeSlotRepository timeSlotRepository;
     @Autowired(required = false)
     private EnrollmentRepository enrollmentRepository;
+    @Autowired(required = false)
+    private CourseRegistrationRepository courseRegistrationRepository;
 
     public StudentController(
             AttendanceRepository attendanceRepository,
@@ -86,9 +91,16 @@ public class StudentController {
     @GetMapping("/me/attendance")
     @PreAuthorize("hasRole('STUDENT')")
     @Transactional(readOnly = true)
-    public List<StudentAttendanceResponse> getMyAttendance(@AuthenticationPrincipal UserDetails userDetails) {
+    public List<StudentAttendanceResponse> getMyAttendance(
+            @RequestParam(required = false) String academicYear,
+            @RequestParam(required = false) String semester,
+            @RequestParam(required = false) String courseCode,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
         Student student = getStudentForUsername(userDetails.getUsername());
         return attendanceRepository.findByStudentId(student.getId()).stream()
+                .filter(a -> matchesAttendanceFilter(a, academicYear, semester, courseCode))
+                .sorted(java.util.Comparator.comparing(Attendance::getDate, java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
                 .map(this::toAttendanceResponse)
                 .toList();
     }
@@ -96,9 +108,14 @@ public class StudentController {
     @GetMapping("/me/marks")
     @PreAuthorize("hasRole('STUDENT')")
     @Transactional(readOnly = true)
-    public List<StudentMarkResponse> getMyMarks(@AuthenticationPrincipal UserDetails userDetails) {
+    public List<StudentMarkResponse> getMyMarks(
+            @RequestParam(required = false) String academicYear,
+            @RequestParam(required = false) String semester,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
         Student student = getStudentForUsername(userDetails.getUsername());
         return markRepository.findByStudentId(student.getId()).stream()
+                .filter(m -> matchesMarkFilter(m, academicYear, semester))
                 .map(this::toMarkResponse)
                 .toList();
     }
@@ -107,8 +124,14 @@ public class StudentController {
     @PreAuthorize("hasAnyRole('ADMIN', 'FACULTY', 'WARDEN')")
     @RequirePermission(module = ErpModule.STUDENT_RECORDS, action = PermissionAction.VIEW)
     @Transactional(readOnly = true)
-    public List<StudentAttendanceResponse> getAttendance(@PathVariable long id) {
+    public List<StudentAttendanceResponse> getAttendance(
+            @PathVariable long id,
+            @RequestParam(required = false) String academicYear,
+            @RequestParam(required = false) String semester,
+            @RequestParam(required = false) String courseCode
+    ) {
         return attendanceRepository.findByStudentId(id).stream()
+                .filter(a -> matchesAttendanceFilter(a, academicYear, semester, courseCode))
                 .map(this::toAttendanceResponse)
                 .toList();
     }
@@ -117,8 +140,13 @@ public class StudentController {
     @PreAuthorize("hasAnyRole('ADMIN', 'FACULTY')")
     @RequirePermission(module = ErpModule.STUDENT_RECORDS, action = PermissionAction.VIEW)
     @Transactional(readOnly = true)
-    public List<StudentMarkResponse> getMarks(@PathVariable long id) {
+    public List<StudentMarkResponse> getMarks(
+            @PathVariable long id,
+            @RequestParam(required = false) String academicYear,
+            @RequestParam(required = false) String semester
+    ) {
         return markRepository.findByStudentId(id).stream()
+                .filter(m -> matchesMarkFilter(m, academicYear, semester))
                 .map(this::toMarkResponse)
                 .toList();
     }
@@ -197,6 +225,12 @@ public class StudentController {
                                 e.getEnrollmentDate()))
                         .toList();
 
+        List<CourseRegistration> courseRegistrations = courseRegistrationRepository == null
+                ? List.of()
+                : courseRegistrationRepository.findByStudentUsernameOrderByCreatedAtDesc(studentUsername).stream()
+                        .filter(r -> SemesterCourseRegistrationService.isSavedStatus(r.getStatus()))
+                        .toList();
+
         return new StudentDossierResponse(
                 toProfileResponse(student),
                 extended,
@@ -210,7 +244,8 @@ public class StudentController {
                 passes,
                 discipline,
                 timetable,
-                enrollments
+                enrollments,
+                courseRegistrations
         );
     }
 
@@ -255,23 +290,73 @@ public class StudentController {
         );
     }
 
+    private boolean matchesAttendanceFilter(Attendance attendance, String academicYear, String semester, String courseCode) {
+        boolean allY = academicYear == null || academicYear.isBlank() || "All Years".equalsIgnoreCase(academicYear.trim());
+        boolean allS = semester == null || semester.isBlank() || "All Semesters".equalsIgnoreCase(semester.trim());
+        boolean termMatches = allY && allS;
+        if (!termMatches) {
+            String rowSem = attendance.getSemester() != null && !attendance.getSemester().isBlank()
+                    ? attendance.getSemester()
+                    : "2026-27 ODD";
+            termMatches = SemesterCourseRegistrationService.matchesYearAndSemester(rowSem, academicYear, semester);
+        }
+        if (!termMatches) return false;
+        if (courseCode == null || courseCode.isBlank() || "ALL".equalsIgnoreCase(courseCode.trim())) {
+            return true;
+        }
+        String wanted = courseCode.trim();
+        String code = attendance.getCourseCode() != null && !attendance.getCourseCode().isBlank()
+                ? attendance.getCourseCode()
+                : (attendance.getSubject() != null ? attendance.getSubject().getCode() : null);
+        return code != null && code.trim().equalsIgnoreCase(wanted);
+    }
+
+    private boolean matchesMarkFilter(Mark mark, String academicYear, String semester) {
+        boolean allY = academicYear == null || academicYear.isBlank() || "All Years".equalsIgnoreCase(academicYear.trim());
+        boolean allS = semester == null || semester.isBlank() || "All Semesters".equalsIgnoreCase(semester.trim());
+        if (allY && allS) return true;
+        String rowSem = mark.getSemester() != null && !mark.getSemester().isBlank()
+                ? mark.getSemester()
+                : "2026-27 ODD";
+        return SemesterCourseRegistrationService.matchesYearAndSemester(rowSem, academicYear, semester);
+    }
+
     private StudentAttendanceResponse toAttendanceResponse(Attendance attendance) {
+        String courseCode = attendance.getCourseCode() != null && !attendance.getCourseCode().isBlank()
+                ? attendance.getCourseCode()
+                : (attendance.getSubject() == null ? null : attendance.getSubject().getCode());
+        String facultyDisplay = attendance.getMarkedBy();
+        if (facultyDisplay != null && !facultyDisplay.isBlank()) {
+            User fac = userRepository.findByUsername(facultyDisplay).orElse(null);
+            if (fac != null && fac.getName() != null && !fac.getName().isBlank()) {
+                facultyDisplay = fac.getName() + " (" + fac.getUsername() + ")";
+            }
+        }
         return new StudentAttendanceResponse(
                 attendance.getId(),
-                attendance.getSubject() == null ? null : attendance.getSubject().getName(),
+                attendance.getSubject() == null ? courseCode : attendance.getSubject().getName(),
                 attendance.getStatus() == null ? null : attendance.getStatus().name(),
-                attendance.getDate()
+                attendance.getDate(),
+                attendance.getSemester(),
+                courseCode,
+                attendance.getSectionCode(),
+                facultyDisplay
         );
     }
 
     private StudentMarkResponse toMarkResponse(Mark mark) {
+        String courseCode = mark.getCourseCode() != null && !mark.getCourseCode().isBlank()
+                ? mark.getCourseCode()
+                : (mark.getSubject() == null ? null : mark.getSubject().getCode());
         return new StudentMarkResponse(
                 mark.getId(),
                 mark.getSubject() == null ? null : mark.getSubject().getName(),
                 mark.getSubject() == null || mark.getSubject().getCourse() == null
                         ? null : mark.getSubject().getCourse().getName(),
                 mark.getMarks(),
-                mark.getGrade()
+                mark.getGrade(),
+                mark.getSemester(),
+                courseCode
         );
     }
 }

@@ -4,7 +4,8 @@ public enum Role {
     ADMIN,
     STUDENT,
     FACULTY,
-    WARDEN;
+    WARDEN,
+    ADMISSION;
 
     public boolean isAdmin() {
         return this == ADMIN;

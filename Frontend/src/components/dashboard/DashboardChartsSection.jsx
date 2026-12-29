@@ -40,31 +40,35 @@ const DashboardChartsSection = ({ data, loading }) => {
 
   const leftTabs = role === 'WARDEN'
     ? [{ id: 'blocks', label: 'Hall Blocks' }]
-    : [
-        { id: 'subjects', label: role === 'STUDENT' ? 'My Subjects' : 'Subjects' },
-        { id: 'courses', label: role === 'STUDENT' ? 'My Courses' : 'Courses' },
-      ];
+    : role === 'ADMISSION'
+      ? [{ id: 'departments', label: 'By Department' }]
+      : [
+          { id: 'subjects', label: role === 'STUDENT' ? 'My Subjects' : 'Subjects' },
+          { id: 'courses', label: role === 'STUDENT' ? 'My Courses' : 'Courses' },
+        ];
 
   const rightTabs = role === 'WARDEN'
     ? [{ id: 'operations', label: 'Hostel & Maintenance' }]
-    : role === 'FACULTY'
-      ? [{ id: 'trend', label: 'Attendance Trend' }]
-      : role === 'STUDENT'
-        ? (operationsBreakdown.length > 0
-            ? [{ id: 'trend', label: 'Attendance Trend' }, { id: 'operations', label: 'My Requests' }]
-            : [{ id: 'trend', label: 'Attendance Trend' }])
-        : [
-            { id: 'trend', label: 'Trend' },
-            { id: 'operations', label: 'Ops' },
-            { id: 'roles', label: 'Users' },
-          ];
+    : role === 'ADMISSION'
+      ? [{ id: 'operations', label: 'Payments & Onboarding' }]
+      : role === 'FACULTY'
+        ? [{ id: 'trend', label: 'Attendance Trend' }]
+        : role === 'STUDENT'
+          ? (operationsBreakdown.length > 0
+              ? [{ id: 'trend', label: 'Attendance Trend' }, { id: 'operations', label: 'My Requests' }]
+              : [{ id: 'trend', label: 'Attendance Trend' }])
+          : [
+              { id: 'trend', label: 'Trend' },
+              { id: 'operations', label: 'Ops' },
+              { id: 'roles', label: 'Users' },
+            ];
 
   const resolvedLeft = leftMode === 'auto'
-    ? (role === 'WARDEN' ? 'blocks' : (subjects.length > 0 ? 'subjects' : 'courses'))
+    ? (role === 'WARDEN' ? 'blocks' : role === 'ADMISSION' ? 'departments' : (subjects.length > 0 ? 'subjects' : 'courses'))
     : leftMode;
 
   const resolvedRight = rightMode === 'auto'
-    ? (role === 'WARDEN'
+    ? (role === 'WARDEN' || role === 'ADMISSION'
         ? 'operations'
         : role === 'ADMIN'
           ? 'roles'
@@ -85,16 +89,20 @@ const DashboardChartsSection = ({ data, loading }) => {
               <BarChart3 size={17} className="text-red-500" aria-hidden="true" />
               {resolvedLeft === 'blocks'
                 ? 'Residents by Hostel Block'
-                : resolvedLeft === 'subjects'
-                  ? (role === 'STUDENT' ? 'My Subject Performance' : 'Department Subject Performance')
-                  : (role === 'STUDENT' ? 'My Enrolled Courses' : 'Courses & LMS Activity')}
+                : resolvedLeft === 'departments'
+                  ? 'Admissions by Department'
+                  : resolvedLeft === 'subjects'
+                    ? (role === 'STUDENT' ? 'My Subject Performance' : 'Department Subject Performance')
+                    : (role === 'STUDENT' ? 'My Enrolled Courses' : 'Courses & LMS Activity')}
             </h2>
             <p className="mt-1 text-xs text-slate-400">
               {resolvedLeft === 'blocks'
                 ? 'Live student distribution across campus residence halls'
-                : resolvedLeft === 'subjects'
-                  ? 'Recorded marks average and attendance rate per subject'
-                  : 'Materials, enrollments, and assignments scoped to your portal role'}
+                : resolvedLeft === 'departments'
+                  ? 'Registered student counts across engineering & professional departments'
+                  : resolvedLeft === 'subjects'
+                    ? 'Recorded marks average and attendance rate per subject'
+                    : 'Materials, enrollments, and assignments scoped to your portal role'}
             </p>
           </div>
 
@@ -117,7 +125,7 @@ const DashboardChartsSection = ({ data, loading }) => {
         <div className="h-[310px] p-4 sm:p-6">
           {loading ? (
             <div className="h-full animate-pulse rounded-2xl bg-white/5" />
-          ) : resolvedLeft === 'blocks' ? (
+          ) : resolvedLeft === 'blocks' || resolvedLeft === 'departments' ? (
             roleBreakdown.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={roleBreakdown} margin={{ top: 8, right: 12, left: -18, bottom: 24 }}>
@@ -129,7 +137,7 @@ const DashboardChartsSection = ({ data, loading }) => {
                 </BarChart>
               </ResponsiveContainer>
             ) : (
-              <ChartEmpty message="No student hostel residency data recorded yet." />
+              <ChartEmpty message={resolvedLeft === 'departments' ? 'No admissions registered yet.' : 'No student hostel residency data recorded yet.'} />
             )
           ) : resolvedLeft === 'subjects' ? (
             subjects.length > 0 ? (
@@ -175,14 +183,18 @@ const DashboardChartsSection = ({ data, loading }) => {
                 ? 'Attendance Trend'
                 : resolvedRight === 'roles'
                   ? 'Campus Role Mix'
-                  : (role === 'STUDENT' ? 'My Hostel & Support Requests' : 'Hostel & Maintenance Ops')}
+                  : role === 'ADMISSION'
+                    ? 'Fees & Self-Onboarding'
+                    : (role === 'STUDENT' ? 'My Hostel & Support Requests' : 'Hostel & Maintenance Ops')}
             </h2>
             <p className="mt-1 text-xs text-slate-400">
               {resolvedRight === 'trend'
                 ? 'Monthly attendance progression'
                 : resolvedRight === 'roles'
-                  ? 'Account distribution across Admin, Student, Faculty, and Warden'
-                  : 'Gate passes and maintenance ticket status'}
+                  ? 'Account distribution across Admin, Student, Faculty, Warden, and Admission'
+                  : role === 'ADMISSION'
+                    ? '₹15,000 Razorpay capture vs student profile completion'
+                    : 'Gate passes and maintenance ticket status'}
             </p>
           </div>
 

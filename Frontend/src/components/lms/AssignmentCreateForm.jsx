@@ -3,7 +3,7 @@ import { FileText, Plus } from 'lucide-react';
 import { apiFetch } from '../../utils/api.js';
 
 const AssignmentCreateForm = ({ courses, onCreated, onError }) => {
-  const [form, setForm] = useState({ title: '', description: '', courseId: '', deadline: '', priority: 'Medium' });
+  const [form, setForm] = useState({ title: '', description: '', courseId: '', semester: '2026-27 ODD', deadline: '', priority: 'Medium' });
   const inputClass = 'w-full rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5 text-xs text-white outline-none focus:border-red-500';
 
   const handleSubmit = async (e) => {
@@ -15,12 +15,13 @@ const AssignmentCreateForm = ({ courses, onCreated, onError }) => {
           title: form.title,
           description: form.description,
           courseId: form.courseId ? Number(form.courseId) : null,
+          semester: form.semester || '2026-27 ODD',
           deadline: form.deadline ? `${form.deadline}:00` : null,
           priority: form.priority,
           status: 'ACTIVE',
         }),
       });
-      setForm({ title: '', description: '', courseId: '', deadline: '', priority: 'Medium' });
+      setForm({ title: '', description: '', courseId: '', semester: '2026-27 ODD', deadline: '', priority: 'Medium' });
       await onCreated();
     } catch (err) {
       onError(err.message);
@@ -34,10 +35,16 @@ const AssignmentCreateForm = ({ courses, onCreated, onError }) => {
         <span>Publish Assignment for Students</span>
       </div>
       <input required placeholder="Assignment title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className={inputClass} />
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-3 gap-2">
         <select value={form.courseId} onChange={(e) => setForm({ ...form, courseId: e.target.value })} className={inputClass}>
           <option value="">General Course</option>
           {courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <select value={form.semester} onChange={(e) => setForm({ ...form, semester: e.target.value })} className={inputClass}>
+          <option value="2026-27 ODD">2026-27 ODD</option>
+          <option value="2026-27 EVEN">2026-27 EVEN</option>
+          <option value="2027-28 ODD">2027-28 ODD</option>
+          <option value="2027-28 EVEN">2027-28 EVEN</option>
         </select>
         <select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} className={inputClass}>
           <option value="Low">Low</option>

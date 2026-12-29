@@ -4,13 +4,17 @@ import com.nexus.backend.events.DomainEventType;
 import com.nexus.backend.events.EventBusService;
 import com.nexus.backend.ids.InstitutionalIdService;
 import com.nexus.backend.model.ErpModule;
+import com.nexus.backend.model.PermissionAction;
 import com.nexus.backend.model.Role;
 import com.nexus.backend.model.Student;
 import com.nexus.backend.model.User;
 import com.nexus.backend.rbac.AccessPackageService;
 import com.nexus.backend.rbac.AuditService;
+import com.nexus.backend.rbac.RequirePermission;
 import com.nexus.backend.repository.StudentRepository;
 import com.nexus.backend.repository.UserRepository;
+import com.nexus.backend.service.StudentOnboardingService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -37,7 +41,9 @@ public class AdmissionController {
     private final EventBusService eventBusService;
     private final AuditService auditService;
     private final AccessPackageService accessPackageService;
+    private final AdmissionRegistrationService registrationService;
 
+    @Autowired
     public AdmissionController(
             AdmissionApplicationRepository applicationRepository,
             StudentRepository studentRepository,
@@ -46,7 +52,8 @@ public class AdmissionController {
             PasswordEncoder passwordEncoder,
             EventBusService eventBusService,
             AuditService auditService,
-            AccessPackageService accessPackageService
+            AccessPackageService accessPackageService,
+            AdmissionRegistrationService registrationService
     ) {
         this.applicationRepository = applicationRepository;
         this.studentRepository = studentRepository;
@@ -56,16 +63,59 @@ public class AdmissionController {
         this.eventBusService = eventBusService;
         this.auditService = auditService;
         this.accessPackageService = accessPackageService;
+        this.registrationService = registrationService;
+    }
+
+    @GetMapping("/metadata")
+    @PreAuthorize("hasAnyRole('ADMIN', 'ADMISSION')")
+    @RequirePermission(module = ErpModule.ADMISSION, action = PermissionAction.VIEW)
+    public AdmissionRegistrationService.AdmissionMetadataResponse getMetadata() {
+        return registrationService.getMetadata();
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
-    public List<AdmissionApplication> listApplications() {
-        return applicationRepository.findAllByOrderByCreatedAtDesc();
+    @PreAuthorize("hasAnyRole('ADMIN', 'ADMISSION')")
+    @RequirePermission(module = ErpModule.ADMISSION, action = PermissionAction.VIEW)
+    public List<AdmissionRegistrationService.AdmissionApplicationView> listApplications() {
+        return registrationService.listApplications();
+    }
+
+    @PostMapping("/register/initiate")
+    @PreAuthorize("hasAnyRole('ADMIN', 'ADMISSION')")
+    @RequirePermission(module = ErpModule.ADMISSION, action = PermissionAction.CREATE)
+    public AdmissionRegistrationService.InitiateRegistrationResponse initiateRegistration(
+            @RequestBody AdmissionRegistrationService.RegisterStudentRequest request,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        String actor = userDetails == null ? "ADMISSION" : userDetails.getUsername();
+        return registrationService.initiateRegistration(request, actor);
+    }
+
+    @PostMapping("/{id}/finalize")
+    @PreAuthorize("hasAnyRole('ADMIN', 'ADMISSION')")
+    @RequirePermission(module = ErpModule.ADMISSION, action = PermissionAction.CREATE)
+    public AdmissionRegistrationService.FinalizeRegistrationResponse finalizeRegistration(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        String actor = userDetails == null ? "ADMISSION" : userDetails.getUsername();
+        return registrationService.finalizeRegistration(id, actor);
+    }
+
+    @PostMapping("/{id}/regenerate-code")
+    @PreAuthorize("hasAnyRole('ADMIN', 'ADMISSION')")
+    @RequirePermission(module = ErpModule.ADMISSION, action = PermissionAction.EDIT)
+    public StudentOnboardingService.IssuedOnboardingCode regenerateCode(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        String actor = userDetails == null ? "ADMISSION" : userDetails.getUsername();
+        return registrationService.regenerateOnboardingCode(id, actor);
     }
 
     @PostMapping("/apply")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'ADMISSION')")
+    @RequirePermission(module = ErpModule.ADMISSION, action = PermissionAction.CREATE)
     public AdmissionApplication apply(@RequestBody ApplyRequest request) {
         return applicationRepository.save(AdmissionApplication.builder()
                 .applicantName(request.applicantName())
@@ -80,7 +130,8 @@ public class AdmissionController {
     }
 
     @PostMapping("/{id}/verify")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'ADMISSION')")
+    @RequirePermission(module = ErpModule.ADMISSION, action = PermissionAction.EDIT)
     public AdmissionApplication verifyDocuments(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
         AdmissionApplication app = getApp(id);
         app.setStatus("DOCS_VERIFIED");
@@ -89,7 +140,8 @@ public class AdmissionController {
     }
 
     @PostMapping("/{id}/approve-merit")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'ADMISSION')")
+    @RequirePermission(module = ErpModule.ADMISSION, action = PermissionAction.APPROVE)
     public AdmissionApplication approveMerit(@PathVariable Long id, @RequestParam(defaultValue = "1") int rank) {
         AdmissionApplication app = getApp(id);
         app.setMeritRank(rank);
@@ -98,7 +150,8 @@ public class AdmissionController {
     }
 
     @PostMapping("/{id}/enrol")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'ADMISSION')")
+    @RequirePermission(module = ErpModule.ADMISSION, action = PermissionAction.APPROVE)
     @Transactional
     public AdmissionApplication confirmEnrolment(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
         AdmissionApplication app = getApp(id);
@@ -133,7 +186,7 @@ public class AdmissionController {
         app.setEnrolledStudentId(studentId);
         AdmissionApplication saved = applicationRepository.save(app);
 
-        auditService.record(userDetails.getUsername(), "ADMIN", ErpModule.ADMISSION,
+        auditService.record(userDetails.getUsername(), userDetails.getUsername(), ErpModule.ADMISSION,
                 "AdmissionApplication", String.valueOf(id), "ENROL_STUDENT", "INFO",
                 "Enrolled " + studentId, "MERIT_APPROVED", "ENROLLED");
 

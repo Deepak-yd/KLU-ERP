@@ -22,6 +22,9 @@ public class FeeLedger {
     @Column(name = "fee_head", nullable = false)
     private String feeHead; // TUITION, HOSTEL, TRANSPORT, EXAM, FINE
 
+    @Column(length = 64)
+    private String semester;
+
     @Column(nullable = false)
     private Double amount;
 

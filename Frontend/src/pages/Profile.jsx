@@ -15,28 +15,43 @@ import ProfileDisciplineSection from '../components/profile/ProfileDisciplineSec
 import ProfileHallSection from '../components/profile/ProfileHallSection.jsx';
 import ProfilePackageAccessSection from '../components/profile/ProfilePackageAccessSection.jsx';
 import ProfileSecuritySection from '../components/profile/ProfileSecuritySection.jsx';
+import ProfileDateScheduleSection from '../components/profile/ProfileDateScheduleSection.jsx';
+import ProfileKlerpExtrasSection from '../components/profile/ProfileKlerpExtrasSection.jsx';
 import ProfileExtendedEditModal from '../components/profile/ProfileExtendedEditModal.jsx';
 import { useRbac } from '../context/RbacContext.jsx';
 import { apiFetch } from '../utils/api.js';
 import { resolveModuleDestination } from '../utils/moduleRoutes.js';
 
 const VALID_TABS = new Set([
+  'date',
   'personal',
   'address',
   'contact',
   'identity',
   'dependents',
   'qualification',
+  'publications',
+  'patents',
+  'activities',
+  'awards',
+  'advisors',
+  'courses',
   'discipline',
   'hall',
   'package',
   'security',
 ]);
 
+const getTodayIso = () => new Date().toISOString().slice(0, 10);
+
 const Profile = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { rbac, can, isAdmin, refreshRbac } = useRbac();
   const [profile, setProfile] = useState(null);
+  const [klerpTabs, setKlerpTabs] = useState(null);
+  const [selectedDate, setSelectedDate] = useState(() => searchParams.get('date') || getTodayIso());
+  const [dateSummary, setDateSummary] = useState(null);
+  const [runningDateFn, setRunningDateFn] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -45,7 +60,7 @@ const Profile = () => {
   const tabParam = (searchParams.get('tab') || '').toLowerCase();
   const activeTab = VALID_TABS.has(tabParam)
     ? tabParam
-    : (tabParam === 'overview' ? 'personal' : 'personal');
+    : (tabParam === 'overview' ? 'personal' : 'date');
 
   const selectTab = (nextTab) => {
     const next = new URLSearchParams(searchParams);
@@ -56,8 +71,12 @@ const Profile = () => {
   const loadProfile = useCallback(async ({ manual = false } = {}) => {
     if (manual) setRefreshing(true);
     try {
-      const data = await apiFetch('/api/profile/me');
+      const [data, tabsResp] = await Promise.all([
+        apiFetch('/api/profile/me'),
+        apiFetch('/api/profile/me/klerp-tabs').catch(() => null),
+      ]);
       setProfile(data);
+      setKlerpTabs(tabsResp);
       setError('');
     } catch (requestError) {
       setError(requestError.message || 'Unable to load your profile.');
@@ -67,11 +86,38 @@ const Profile = () => {
     }
   }, []);
 
+  const loadDateFunctions = useCallback(async (targetDate) => {
+    const effective = targetDate || getTodayIso();
+    setRunningDateFn(true);
+    try {
+      const summary = await apiFetch(`/api/profile/me/date-summary?date=${encodeURIComponent(effective)}`);
+      setDateSummary(summary);
+    } catch (requestError) {
+      setError(requestError.message || 'Unable to execute date functions.');
+    } finally {
+      setRunningDateFn(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadProfile();
-    const timer = window.setInterval(() => loadProfile(), 15000);
+    const timer = window.setInterval(() => {
+      loadProfile();
+    }, 15000);
     return () => window.clearInterval(timer);
   }, [loadProfile]);
+
+  useEffect(() => {
+    loadDateFunctions(selectedDate);
+  }, [loadDateFunctions, selectedDate]);
+
+  const handleChangeDate = (nextDate) => {
+    const val = nextDate || getTodayIso();
+    setSelectedDate(val);
+    const next = new URLSearchParams(searchParams);
+    next.set('date', val);
+    setSearchParams(next, { replace: true });
+  };
 
   const role = profile?.role || rbac?.role;
   const canManageUsers = Boolean(isAdmin || can({ module: 'USER_CONFIG', action: 'EDIT' }));
@@ -149,9 +195,18 @@ const Profile = () => {
         <>
           <ProfileHeroBanner
             profile={profile}
+            bioCard={klerpTabs?.bioCard}
             canManageUsers={canManageUsers}
             hostelPath={hostelPath}
             onSelectSecurityTab={() => selectTab('security')}
+            selectedDate={selectedDate}
+            todayDate={getTodayIso()}
+            dateSummary={dateSummary}
+            runningDateFn={runningDateFn}
+            onChangeDate={handleChangeDate}
+            onResetToday={() => handleChangeDate(getTodayIso())}
+            onRunDateFunctions={() => loadDateFunctions(selectedDate)}
+            onOpenDateTab={() => selectTab('date')}
           />
 
           <ProfileMetricsGrid profile={profile} moduleCount={moduleCount} />
@@ -163,14 +218,34 @@ const Profile = () => {
             isSuspended={Boolean(profile.suspended)}
             passCount={passCount}
             moduleCount={moduleCount}
+            dateClassCount={dateSummary?.scheduledClasses?.length || 0}
+            coursesCount={klerpTabs?.tabsData?.COURSES?.length || 0}
           />
 
-          {activeTab === 'personal' && <ProfilePersonalSection profile={profile} editAction={editButton} />}
+          {activeTab === 'date' && (
+            <ProfileDateScheduleSection
+              dateSummary={dateSummary}
+              loading={runningDateFn}
+              selectedDate={selectedDate}
+              onRunDateFunctions={() => loadDateFunctions(selectedDate)}
+            />
+          )}
+          {activeTab === 'personal' && (
+            <ProfilePersonalSection
+              profile={profile}
+              klerpPersonal={klerpTabs?.personalInformation}
+              bioCard={klerpTabs?.bioCard}
+              editAction={editButton}
+            />
+          )}
           {activeTab === 'address' && <ProfileAddressSection profile={profile} editAction={editButton} />}
           {activeTab === 'contact' && <ProfileContactSection profile={profile} editAction={editButton} />}
           {activeTab === 'identity' && <ProfileIdentitySection profile={profile} editAction={editButton} />}
           {activeTab === 'dependents' && <ProfileDependentsSection profile={profile} editAction={editButton} />}
           {activeTab === 'qualification' && <ProfileQualificationSection profile={profile} editAction={editButton} />}
+          {(['publications', 'patents', 'activities', 'awards', 'advisors', 'courses'].includes(activeTab)) && (
+            <ProfileKlerpExtrasSection activeTab={activeTab} klerpTabs={klerpTabs} />
+          )}
           {activeTab === 'discipline' && (
             <ProfileDisciplineSection
               profile={profile}
@@ -202,6 +277,11 @@ const Profile = () => {
               userId={profile.id}
               userLabel={`${profile.name || profile.username} (${profile.username})`}
               initialDetails={profile.details}
+              initialKlerpBio={{
+                ...(klerpTabs?.bioCard || {}),
+                ...(klerpTabs?.personalInformation || {}),
+                ...(klerpTabs?.tabsData?.ADVISORS || {}),
+              }}
               onClose={() => setIsEditModalOpen(false)}
               onSaved={() => loadProfile({ manual: true })}
             />

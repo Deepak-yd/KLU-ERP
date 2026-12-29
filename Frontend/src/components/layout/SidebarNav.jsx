@@ -17,6 +17,7 @@ const SidebarNav = ({
   const navigate = useNavigate();
   const location = useLocation();
   const isRevealed = isSidebarOpen || isHoverRevealed;
+  const currentFullUrl = `${location.pathname}${location.search || ''}`;
 
   return (
     <aside
@@ -64,25 +65,58 @@ const SidebarNav = ({
               <ul className="space-y-1.5">
                 {group.items.map((item) => {
                   const hasSub = Array.isArray(item.subItems) && item.subItems.length > 0;
-                  const isMenuOpen = openMenu === item.label;
-                  const isActive = location.pathname === item.path;
+                  const subActive = hasSub && item.subItems.some((sub) => {
+                    const subBase = sub.path.split('?')[0];
+                    return currentFullUrl === sub.path || (!location.search && location.pathname === subBase);
+                  });
+                  const isMenuOpen = openMenu === item.label || (openMenu === null && subActive);
+                  const isActive = (!hasSub && location.pathname === item.path.split('?')[0]) || subActive;
                   return (
                     <li key={item.label}>
                       {hasSub ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (!isRevealed) navigate(item.path);
-                            else setOpenMenu((prev) => (prev === item.label ? null : item.label));
-                          }}
-                          className={`w-full flex items-center gap-4 px-5 py-3.5 rounded-[1.5rem] transition-all duration-300 relative group
-                            ${!isRevealed ? 'justify-center px-0 mx-1' : ''}
-                            ${isActive ? 'bg-red-600 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}
-                        >
-                          <item.icon size={19} />
-                          {isRevealed && <span className="text-[10px] font-black uppercase tracking-[0.18em] whitespace-nowrap">{item.label}</span>}
-                          {isRevealed && <ChevronRight size={14} className={`ml-auto transition-transform ${isMenuOpen ? 'rotate-90' : ''}`} />}
-                        </button>
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!isRevealed) navigate(item.path);
+                              else setOpenMenu((prev) => (prev === item.label ? '__CLOSED__' : item.label));
+                            }}
+                            className={`w-full flex items-center gap-4 px-5 py-3.5 rounded-[1.5rem] transition-all duration-300 relative group
+                              ${!isRevealed ? 'justify-center px-0 mx-1' : ''}
+                              ${isActive ? 'bg-red-600 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}
+                          >
+                            <item.icon size={19} />
+                            {isRevealed && <span className="text-[10px] font-black uppercase tracking-[0.18em] whitespace-nowrap truncate">{item.label}</span>}
+                            {isRevealed && <ChevronRight size={14} className={`ml-auto flex-shrink-0 transition-transform ${isMenuOpen ? 'rotate-90' : ''}`} />}
+                          </button>
+                          {isRevealed && isMenuOpen && (
+                            <ul className="mt-1.5 ml-4 pl-3 border-l border-white/10 space-y-1">
+                              {item.subItems.map((sub, subIdx) => {
+                                const subBase = sub.path.split('?')[0];
+                                const hasExactSiblingMatch = item.subItems.some((s) => currentFullUrl === s.path);
+                                const isSubActive = hasExactSiblingMatch
+                                  ? currentFullUrl === sub.path
+                                  : (subIdx === 0 && location.pathname === subBase);
+                                return (
+                                  <li key={`${sub.label}-${sub.path}`}>
+                                    <Link
+                                      to={sub.path}
+                                      onClick={() => setIsHoverRevealed(false)}
+                                      className={`flex items-center gap-2 rounded-xl px-3 py-2 text-[11px] font-bold transition-colors ${
+                                        isSubActive
+                                          ? 'bg-red-600/20 text-red-400'
+                                          : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                                      }`}
+                                    >
+                                      <span className="text-red-400">»</span>
+                                      <span className="truncate">{sub.label}</span>
+                                    </Link>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          )}
+                        </div>
                       ) : (
                         <Link
                           to={item.path}
