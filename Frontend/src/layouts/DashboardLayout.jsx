@@ -32,7 +32,7 @@ const DashboardLayout = () => {
     }
   }, [navigate, refreshRbac]);
 
-  useEffect(() => { if (window.innerWidth < 1024) { setIsSidebarOpen(false); setIsHoverRevealed(false); } }, [location.pathname, location.search]); useEffect(() => { const media = window.matchMedia('(min-width: 1024px)'); const resize = () => { setIsSidebarOpen(media.matches); setIsHoverRevealed(false); }; const escape = (event) => { if (event.key === 'Escape') { setIsSidebarOpen(false); setIsHoverRevealed(false); } }; media.addEventListener('change', resize); window.addEventListener('keydown', escape); return () => { media.removeEventListener('change', resize); window.removeEventListener('keydown', escape); }; }, []); const handleLogout = () => {
+  useEffect(() => { if (window.innerWidth < 1024) { setIsSidebarOpen(false); setIsHoverRevealed(false); } }, [location.pathname, location.search]); useEffect(() => { const media = window.matchMedia('(min-width: 1024px)'); const resize = () => { setIsSidebarOpen(media.matches); setIsHoverRevealed(false); }; const escape = (event) => { if (event.key === 'Escape') { setIsSidebarOpen(false); setIsHoverRevealed(false); } }; media.addEventListener('change', resize); window.addEventListener('keydown', escape); return () => { media.removeEventListener('change', resize); window.removeEventListener('keydown', escape); }; }, []); useEffect(() => { if (!user) return; const workspace = document.querySelector('.portal-root main'); if (!workspace) return; let frame = 0; const annotate = () => { frame = 0; for (const table of workspace.querySelectorAll('table')) { const head = table.tHead; if (!head || head.rows.length !== 1) continue; const headers = Array.from(head.rows[0].cells); if (!headers.length || headers.some(cell => cell.colSpan !== 1)) continue; const labels = headers.map(cell => (cell.getAttribute('aria-label') || cell.textContent || '').replace(/\s+/g, ' ').trim()); const dense = (labels[0] === 'Module' && labels[1] === 'Scope') || /^Day\s*\/\s*Slot$/i.test(labels[0] || ''); table.dataset.erpResponsive = dense ? 'matrix' : 'stacked'; if (dense) continue; for (const body of table.tBodies) { for (const row of body.rows) { let index = 0; for (const cell of row.cells) { if (cell.colSpan === 1) cell.dataset.mobileLabel = labels[index] || 'Action'; else cell.removeAttribute('data-mobile-label'); index += cell.colSpan; } } } } }; const schedule = () => { if (!frame) frame = requestAnimationFrame(annotate); }; annotate(); const observer = new MutationObserver(schedule); observer.observe(workspace, { childList: true, subtree: true, characterData: true }); return () => { observer.disconnect(); if (frame) cancelAnimationFrame(frame); }; }, [user]); const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     clearRbac();
@@ -58,7 +58,7 @@ const DashboardLayout = () => {
     if (hasPerm('ANALYTICS', 'VIEW')) {
       coreItems.push({ path: role==='ADMISSION'&&hasPerm('ADMISSION','VIEW')?'/portal/admissions?tab=dashboard':'/portal/dashboard', icon: LayoutDashboard, label: 'Dashboard' });
     }
-    coreItems.push({ path: '/portal/workflows', icon: GitPullRequest, label: 'Workflows' });
+    if (role === 'ADMIN') coreItems.push({ path: '/portal/workflows', icon: GitPullRequest, label: 'Workflows' });
     coreItems.push({
       path: '/portal/profile',
       icon: User,
