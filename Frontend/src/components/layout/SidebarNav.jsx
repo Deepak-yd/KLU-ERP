@@ -21,7 +21,7 @@ const SidebarNav = ({
 
   return (
     <aside
-      onMouseEnter={() => setIsHoverRevealed(true)}
+      onMouseEnter={() => { if (window.matchMedia('(min-width: 1024px) and (hover: hover)').matches) setIsHoverRevealed(true); }}
       onMouseLeave={() => {
         if (!isSidebarOpen) setIsHoverRevealed(false);
       }}
