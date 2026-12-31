@@ -1,3 +1,4 @@
+import RecordDetails from '../ui/RecordDetails.jsx';
 import React from 'react';
 import { Edit2, Package, Trash2 } from 'lucide-react';
 
@@ -51,8 +52,9 @@ const PackageCard = ({ pkg, modules, onEdit, onDelete }) => (
         return (
           <div key={p.module} className="rounded-xl border border-white/10 bg-black/30 p-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold text-white truncate">{modLabel}</span>
+              <span className="text-[11px] font-bold text-white break-words">{modLabel}</span>
               <span className="text-[9px] font-bold text-slate-400">{p.dataScope}</span>
+              <RecordDetails title={modLabel} compact fields={[{label:'Access package',value:pkg.name},{label:'Module',value:modLabel},{label:'Data scope',value:p.dataScope},{label:'Allowed actions',value:badges.join(', ') || 'None'}]}/>
             </div>
             <div className="mt-1.5 flex flex-wrap gap-1">
               {badges.map((b) => (
