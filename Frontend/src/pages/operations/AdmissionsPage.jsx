@@ -1,13 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link,useSearchParams } from 'react-router-dom';
-import { Check, CheckCircle2, Copy, GraduationCap, KeyRound, Link2, RefreshCw, UserPlus, Wallet } from 'lucide-react';
+import { Check, CheckCircle2, Copy, Link2, RefreshCw, UserPlus } from 'lucide-react';
 import API_BASE_URL from '../../config';
 import { apiFetch } from '../../utils/api';
 import { useRbac } from '../../context/RbacContext';
 import PageHeader from '../../components/ui/PageHeader.jsx';
-import SummaryStatCard from '../../components/ui/SummaryStatCard.jsx';
 import AdmissionRegisterForm from '../../components/admissions/AdmissionRegisterForm.jsx';
-import AdmissionWorkflowPipeline from '../../components/admissions/AdmissionWorkflowPipeline.jsx';
 import AdmissionCredentialsCard from '../../components/admissions/AdmissionCredentialsCard.jsx';
 import AdmissionReviewTable from '../../components/admissions/AdmissionReviewTable.jsx';
 import AdmissionApplicationsTable from '../../components/admissions/AdmissionApplicationsTable.jsx';
@@ -28,7 +26,7 @@ const initialForm = (defaultDept = 'Computer Science') => ({
 const AdmissionsPage = () => {
   const { rbac, can, suspended } = useRbac();
   const [params,setParams]=useSearchParams();
-  const tab=params.get('tab')||'dashboard';
+  const tab=params.get('tab')||'new';
   const [metadata, setMetadata] = useState(null);
   const [applications, setApplications] = useState([]);
   const [form, setForm] = useState(() => initialForm());
@@ -242,18 +240,15 @@ const AdmissionsPage = () => {
     URL.revokeObjectURL(url);
   };
 
-  const enrolledCount = applications.filter((a) => a.enrolledStudentId).length;
-  const onboardedCount = applications.filter((a) => a.onboardingCompleted).length;
-  const totalFeeCollected = applications.filter((a) => a.paymentStatus === 'PAID').length * 15000;
 
   return (
     <div className="space-y-6 pb-12">
       <PageHeader
         eyebrow="Admissions Office"
-        title={{dashboard:'Admission',new:'New',applications:'All',verification:'Application',payments:'Admission',enrollment:'Enrollment &'}[tab]}
-        accent={{dashboard:'Dashboard',new:'Application',applications:'Applications',verification:'Verification',payments:'Finance',enrollment:'Student IDs'}[tab]}
+        title={{new:'New',applications:'All',verification:'Application',payments:'Admission',enrollment:'Enrollment &'}[tab]}
+        accent={{new:'Application',applications:'Applications',verification:'Verification',payments:'Finance',enrollment:'Student IDs'}[tab]}
         showSubtitle={tab==='verification'||tab==='payments'||tab==='enrollment'}
-        subtitle={{dashboard:'Follow application review, payment and enrollment status.',new:'Submit applicant information before review.',applications:'Track the current stage of each application.',verification:'Save the review; a different officer approves.',payments:'Payment opens after approval.',enrollment:'Issue IDs after payment.'}[tab]}
+        subtitle={{new:'Submit applicant information before review.',applications:'Track the current stage of each application.',verification:'Save the review; a different officer approves.',payments:'Payment opens after approval.',enrollment:'Issue IDs after payment.'}[tab]}
         actions={
           <div className="flex flex-wrap items-center gap-2.5">
             {tab==='enrollment'&&<button
@@ -271,7 +266,7 @@ const AdmissionsPage = () => {
             >
               <RefreshCw size={14} /> Refresh
             </button>
-            {role === 'ADMIN' && tab==='dashboard' && (
+            {role === 'ADMIN' && tab==='applications' && (
               <Link
                 to="/portal/admin/users?createRole=ADMISSION"
                 className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-purple-500/35 bg-purple-500/15 hover:bg-purple-500/25 px-3.5 py-2 text-xs font-black uppercase tracking-wider text-purple-200"
@@ -304,18 +299,6 @@ const AdmissionsPage = () => {
           <CheckCircle2 size={16} /> {notice}
         </div>
       )}
-
-      {tab==='dashboard'&&<section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <SummaryStatCard icon={UserPlus} label="Applications" value={applications.length}/>
-        <SummaryStatCard icon={CheckCircle2} label="Awaiting Review" value={applications.filter(a=>['APPLIED','DOCS_VERIFIED'].includes(a.status)).length}/>
-        <SummaryStatCard icon={Wallet} label="Awaiting Payment" value={applications.filter(a=>['MERIT_APPROVED','PAYMENT_PENDING'].includes(a.status)&&a.paymentStatus!=='PAID').length}/>
-        <SummaryStatCard icon={GraduationCap} label="University IDs Issued" value={enrolledCount} />
-        <SummaryStatCard icon={Wallet} label="Registration Collected" value={`INR ${totalFeeCollected.toLocaleString('en-IN')}`} />
-        <SummaryStatCard icon={CheckCircle2} label="Onboarded Students" value={onboardedCount} />
-        <SummaryStatCard icon={KeyRound} label="Pending Onboarding" value={Math.max(0, enrolledCount - onboardedCount)} />
-      </section>}
-      {tab==='dashboard'&&<AdmissionWorkflowPipeline applications={applications} />}
-      {tab==='dashboard'&&<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[['new','New Application'],['applications','All Applications'],['verification','Verification & Approval'],['payments','Admission Finance'],['enrollment','Enrollment & Student IDs']].map(([key,label])=><Link key={key} to={'/portal/admissions?tab='+key} className="border border-white/10 rounded-xl p-5 font-bold hover:border-red-500">{label}</Link>)}</div>}
 
       {tab==='enrollment'&&<AdmissionCredentialsCard
         issued={issuedCredentials}

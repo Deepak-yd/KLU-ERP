@@ -1,3 +1,4 @@
+import RecordDetails from '../../components/ui/RecordDetails.jsx';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, CreditCard, FileSpreadsheet, Plus, Receipt, RefreshCw, RotateCcw, ShieldCheck } from 'lucide-react';
@@ -559,7 +560,7 @@ const FeePaymentsPage = () => {
                 Online Payment &amp; ERP Ledger Sync Status ({statusChecks.length})
               </p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
-                {statusChecks.slice(0, 6).map((st) => (
+                {statusChecks.map((st) => (
                   <div key={st.receiptNo || st.razorpayOrderId} className="rounded-xl border border-white/10 bg-black/30 p-3 flex items-center justify-between gap-2">
                     <div>
                       <strong className="text-white">{st.feeHead}</strong>
@@ -570,6 +571,7 @@ const FeePaymentsPage = () => {
                     }`}>
                       {st.gatewayStatus} · {st.erpLedgerStatus}
                     </span>
+                    <RecordDetails title={st.feeHead || 'Payment status'} compact fields={[{label:'Fee head',value:st.feeHead},{label:'Order ID',value:st.razorpayOrderId},{label:'Receipt',value:st.receiptNo},{label:'Gateway status',value:st.gatewayStatus},{label:'ERP ledger status',value:st.erpLedgerStatus},{label:'Ledger synchronized',value:st.erpSynced?'Yes':'No'}]}/>
                   </div>
                 ))}
               </div>

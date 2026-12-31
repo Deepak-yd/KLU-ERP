@@ -1,3 +1,4 @@
+import RecordDetails from '../../components/ui/RecordDetails.jsx';
 import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Book, Search, Plus, Lock, CreditCard } from 'lucide-react';
@@ -141,12 +142,12 @@ const LibraryPage = () => {
               <th className="py-2 pr-4">Title</th>
               <th className="py-2 pr-4">Author</th>
               <th className="py-2 pr-4">{activeView === 'Titles List' ? 'Available Copies' : 'Issued To'}</th>
-              <th className="py-2">Fine Due</th>
+              <th className="py-2">Fine Due</th><th className="py-2">Details</th>
             </tr>
           </thead>
           <tbody>
             {filtered.length === 0 ? (
-              <tr><td colSpan={5} className="py-6 text-center text-slate-500">No records matching {activeView}.</td></tr>
+              <tr><td colSpan={6} className="py-6 text-center text-slate-500">No records matching {activeView}.</td></tr>
             ) : (
               filtered.map((b) => (
                 <tr key={b.id} className="border-b border-white/5">
@@ -171,6 +172,7 @@ const LibraryPage = () => {
                       <span>0</span>
                     )}
                   </td>
+                  <td className="py-3"><RecordDetails title={b.title} fields={[{label:'ISBN',value:b.isbn},{label:'Title',value:b.title},{label:'Author',value:b.author},{label:activeView==='Titles List'?'Available copies':'Issued to',value:activeView==='Titles List'?b.availableCopies:b.issuedToUsername},{label:'Fine due',value:`INR ${Number(b.fineAmount || 0).toFixed(2)}`}]}/></td>
                 </tr>
               ))
             )}
