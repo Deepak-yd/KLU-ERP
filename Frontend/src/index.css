@@ -457,3 +457,59 @@ html[data-theme='light'] .spatial-surface:hover {
     transition: none;
   }
 }
+
+
+/* Responsive portal: explicitly remove the off-screen glass sidebar from flex layout. */
+@media (max-width: 1023px) {
+  .portal-root { min-height: 100dvh; width: 100%; }
+  .portal-root > .relative.z-10 { width: 100%; min-width: 0; min-height: 100dvh; padding: .5rem; gap: 0; }
+  .portal-root .portal-sidebar { position: fixed; inset: .5rem auto .5rem .5rem; width: min(20rem, calc(100vw - 1rem)); height: auto; max-height: calc(100dvh - 1rem); border-radius: 1.25rem; transform: none; opacity: 1; visibility: visible; pointer-events: auto; background: #17171d; }
+  .portal-root[data-theme='light'] .portal-sidebar { background: #f8fafc; }
+  .portal-root .portal-sidebar[class~="opacity-0"] { transform: translateX(calc(-100% - 1rem)); opacity: 0; visibility: hidden; pointer-events: none; }
+  .portal-root > .relative.z-10 > .fixed.inset-0 { display: block; }
+  .portal-root .portal-sidebar > div:first-child { padding: 1.25rem 1rem .75rem; }
+  .portal-root .portal-sidebar > div:nth-child(2) { padding: .75rem .75rem; min-height: 0; }
+  .portal-root .portal-sidebar nav { gap: 1.25rem; }
+  .portal-root .portal-sidebar nav :is(a, button) { min-height: 44px; }
+  .portal-root .portal-sidebar nav :is(a, button) span { white-space: normal; overflow-wrap: anywhere; }
+  .portal-root > .relative.z-10 > main { width: 100%; min-width: 0; height: calc(100dvh - 1rem); min-height: 0; border-radius: 1.25rem; }
+  .portal-root .portal-header { height: 4rem; padding: 0 .75rem; gap: .5rem; min-width: 0; }
+  .portal-root .portal-header > div, .portal-root .portal-header > div > div { gap: .5rem; min-width: 0; }
+  .portal-root .portal-header > button, .portal-root .portal-header button[aria-label="Appearance settings"], .portal-root .portal-header button[aria-label="Notifications"] { min-width: 44px; min-height: 44px; display: grid; place-items: center; padding: .625rem; }
+  .portal-root .portal-header > div > div > div.relative { position: static; }
+  .portal-root .portal-header [role="dialog"] { inset: calc(100% + .25rem) .5rem auto; width: auto; max-width: 25rem; margin-left: auto; max-height: calc(100dvh - 6rem); overflow: auto; }
+  .portal-root > .relative.z-10 > main > div { min-width: 0; min-height: 0; overflow-x: hidden; padding: clamp(.75rem, 3vw, 1.5rem); overscroll-behavior-y: contain; }
+  .portal-root main > div :is(.grid, .flex, form, section, header) > :is(div, section, article, label) { min-width: 0; }
+  .portal-root main > div :is(h1,h2,h3,p,label) { overflow-wrap: anywhere; }
+  .portal-root main > div :is(.overflow-x-auto, .overflow-auto) { max-width: 100%; overscroll-behavior-x: contain; }
+  .portal-root main > div :is(img, video, canvas, input, select, textarea) { max-width: 100%; }
+}
+@media (max-width: 639px) {
+  .portal-root main > div h1 { font-size: 1.5rem; line-height: 1.2; }
+  .portal-root main > div :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea), .login-polish input { font-size: 16px; }
+  .portal-root main > div [class*="min-w-["]:not(table):not(td):not(th) { min-width: 0; }
+  .portal-root main > div :is(.p-8,.p-10,.p-12,.p-16) { padding: 1rem; }
+  .portal-root main > div :is(.px-8,.px-10,.px-12) { padding-inline: .875rem; }
+  .portal-root main > div :is(.gap-8,.gap-10,.gap-12) { gap: 1rem; }
+  .portal-root main > div [class~="overflow-x-auto"] > table { min-width: max-content; }
+  .login-polish { min-height: 100dvh; padding: .75rem; }
+  .login-polish .login-card-polish { padding: 1.25rem; border-radius: 1.5rem; }
+  .login-polish > .grid { min-width: 0; padding-top: 5.5rem; padding-bottom: 1.5rem; }
+  .spatial-scene.dark:not(.portal-root):not(.login-polish) { padding-top: 4rem; }
+  .spatial-scene.dark > nav.fixed > div { height: 4rem; padding-inline: 1rem; }
+  .spatial-scene.dark > nav.fixed a[href="/login"] { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: .75rem 1rem; letter-spacing: .12em; }
+  .spatial-scene.dark > nav.fixed img { max-height: 2.5rem; }
+  .spatial-scene.dark > header { min-height: calc(100svh - 4rem); padding: 2rem 1rem; }
+  .spatial-scene.dark > header a[href="/login"] { width: 100%; justify-content: center; padding: 1rem; font-size: .75rem; letter-spacing: .12em; }
+  .spatial-scene.dark > header .flex.flex-wrap { gap: .75rem; }
+  .spatial-scene.dark > section { padding: 3.5rem 1rem; gap: 2rem; }
+  .spatial-scene.dark > section > .max-w-7xl { padding-inline: 0; }
+  .spatial-scene.dark > section h2 { font-size: clamp(1.875rem, 8vw, 3rem); overflow-wrap: anywhere; }
+  .spatial-scene.dark > section .p-16 { padding: 1.25rem; }
+  .spatial-scene.dark > section .pl-10 { padding-left: 1rem; }
+  .spatial-scene.dark > footer { padding-top: 3rem; }
+  .spatial-scene.dark > footer > .grid { gap: 2rem; margin-bottom: 3rem; padding-inline: 1rem; }
+  .spatial-scene.dark > footer .p-10 { padding: 1.25rem; }
+  .spatial-scene.dark > footer .whitespace-nowrap { white-space: normal; }
+}
+@media (hover: none) { .portal-root .portal-sidebar nav a:hover { translate: none; } }
