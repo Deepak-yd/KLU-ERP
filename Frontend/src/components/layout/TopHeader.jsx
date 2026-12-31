@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Check, Menu, Moon, Palette, Search, Sun, X } from 'lucide-react';
 import { ACCENT_OPTIONS, useTheme } from '../../context/ThemeContext.jsx';
 import NotificationPopover from './NotificationPopover.jsx';
+import { navigationDestinationKey } from '../../utils/routeAccess.js';
 
 const TopHeader = ({
   user,
@@ -78,10 +79,10 @@ const TopHeader = ({
                 className="absolute left-0 top-12 w-72 rounded-2xl border border-white/10 bg-[#0b0b0f]/95 backdrop-blur-xl p-2 shadow-2xl z-50 max-h-64 overflow-y-auto"
               >
                 {(() => {
-                  const combined = activeMenu.flatMap(g=>g.items.flatMap(i=>[i,...(i.subItems||[])].map(x=>({...x,sectionLabel:g.group})))).filter(i=>i.label.toLowerCase().includes(searchQuery.toLowerCase()));
+                  const combined = activeMenu.flatMap(g=>g.items.flatMap(i=>(i.subItems?.length?i.subItems:[i]).map(x=>({...x,sectionLabel:g.group})))).filter(i=>i.label.toLowerCase().includes(searchQuery.toLowerCase()));
                   const seen = new Set();
                   return combined.filter((item) => {
-                    const key = `${item.label}|${item.path}`;
+                    const key = navigationDestinationKey(item.path);
                     if (seen.has(key)) return false;
                     seen.add(key);
                     return true;
