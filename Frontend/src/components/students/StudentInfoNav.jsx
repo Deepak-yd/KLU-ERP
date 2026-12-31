@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   AlertTriangle, Award, Building2, CalendarCheck, ChevronRight,
-  Clock, Download, FileSpreadsheet, FileText, GraduationCap,
+  Clock, Download, FileSpreadsheet, FileText,
   ShieldCheck, User, Users, Wallet
 } from 'lucide-react';
 import Card from '../ui/Card.jsx';
@@ -13,7 +13,6 @@ export const STUDENT_INFO_SECTIONS = [
   { id: 'internals', label: 'Internal Exam Marks', icon: FileSpreadsheet },
   { id: 'attendance', label: 'Student Attendance Register', icon: CalendarCheck },
   { id: 'attendance-download', label: 'Attendance Register Download', icon: Download },
-  { id: 'cgpa', label: 'Student CGPA', icon: GraduationCap },
   { id: 'discipline', label: 'Student Discipline Issues', icon: AlertTriangle },
   { id: 'fees', label: 'Fee Details By RollNo', icon: Wallet },
   { id: 'fee-verification', label: 'Student Fee Verification', icon: ShieldCheck },
@@ -22,14 +21,14 @@ export const STUDENT_INFO_SECTIONS = [
   { id: 'awards', label: 'Awards & Achievements', icon: Award },
 ];
 
-const StudentInfoNav = ({ activeSection, onSelectSection }) => (
+const StudentInfoNav = ({ activeSection, onSelectSection, sections = STUDENT_INFO_SECTIONS }) => (
   <Card className="border-white/10 bg-white/[0.03] overflow-hidden">
     <div className="bg-red-600/90 px-4 py-3 flex items-center gap-2 text-white">
       <Users size={16} aria-hidden="true" />
       <span className="text-xs font-black uppercase tracking-widest">Student Information</span>
     </div>
     <nav aria-label="Student information sections" className="divide-y divide-white/5">
-      {STUDENT_INFO_SECTIONS.map((item) => {
+      {sections.map((item) => {
         const isActive = activeSection === item.id;
         return (
           <button

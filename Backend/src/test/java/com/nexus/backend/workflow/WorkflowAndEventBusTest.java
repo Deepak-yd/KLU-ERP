@@ -150,19 +150,19 @@ class WorkflowAndEventBusTest {
         NoDueClearanceRepository ndRepo = mock(NoDueClearanceRepository.class);
         WorkflowInstanceRepository wfRepo = mock(WorkflowInstanceRepository.class);
 
-        User studentUser = User.builder().id(10L).username("2400031114").role(Role.STUDENT).hostelBlock("Himalaya").build();
-        Student student = Student.builder().id(1L).institutionalId("2400031114").branch("CSE").attendancePercentage(86).cgpa(8.9).user(studentUser).build();
+        User studentUser = User.builder().id(10L).username("26000019999").role(Role.STUDENT).hostelBlock("Himalaya").build();
+        Student student = Student.builder().id(1L).institutionalId("26000019999").branch("CSE").attendancePercentage(86).cgpa(8.9).user(studentUser).build();
 
-        when(userRepo.findByUsername("2400031114")).thenReturn(Optional.of(studentUser));
+        when(userRepo.findByUsername("26000019999")).thenReturn(Optional.of(studentUser));
         when(studentRepo.findByUser(studentUser)).thenReturn(Optional.of(student));
-        when(feeRepo.findByStudentIdOrderByCreatedAtDesc("2400031114")).thenReturn(List.of(
-                FeeLedger.builder().id(1L).studentId("2400031114").amount(50000.0).paidAmount(50000.0).status("PAID").build()
+        when(feeRepo.findByStudentIdOrderByCreatedAtDesc("26000019999")).thenReturn(List.of(
+                FeeLedger.builder().id(1L).studentId("26000019999").amount(50000.0).paidAmount(50000.0).status("PAID").build()
         ));
-        when(regRepo.findByStudentUsernameOrderByCreatedAtDesc("2400031114")).thenReturn(List.of(
+        when(regRepo.findByStudentUsernameOrderByCreatedAtDesc("26000019999")).thenReturn(List.of(
                 CourseRegistration.builder().id(1L).courseCode("24CS2101").status("SAVED").build()
         ));
-        when(ndRepo.findByStudentUsername("2400031114")).thenReturn(Optional.of(
-                NoDueClearance.builder().studentUsername("2400031114").departmentCleared(true).libraryCleared(true).status("PARTIAL").build()
+        when(ndRepo.findByStudentUsername("26000019999")).thenReturn(Optional.of(
+                NoDueClearance.builder().studentUsername("26000019999").departmentCleared(true).libraryCleared(true).status("PARTIAL").build()
         ));
         when(wfRepo.findByCurrentApproverRoleAndStatusInOrderByUpdatedAtDesc(eq(Role.STUDENT), anyList())).thenReturn(List.of());
 
@@ -180,7 +180,7 @@ class WorkflowAndEventBusTest {
         ReflectionTestUtils.setField(controller, "gatePassRepository", mock(HostelGatePassRepository.class));
 
         UserDetails principal = org.springframework.security.core.userdetails.User
-                .withUsername("2400031114").password("x").roles("STUDENT").build();
+                .withUsername("26000019999").password("x").roles("STUDENT").build();
         WorkflowController.UniversityLifecycleResponse resp = controller.getUniversityLifecycle(principal);
 
         assertEquals("STUDENT", resp.role());

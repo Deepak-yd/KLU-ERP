@@ -14,17 +14,19 @@ import StudentDisciplineView from '../../components/students/StudentDisciplineVi
 import StudentTimetableView from '../../components/students/StudentTimetableView.jsx';
 import StudentAwardsView from '../../components/students/StudentAwardsView.jsx';
 import { apiFetch } from '../../utils/api.js';
+import { studentInfoModules } from '../../utils/routeAccess.js';
 import { useRbac } from '../../context/RbacContext.jsx';
 
 const VALID_SECTIONS = new Set(STUDENT_INFO_SECTIONS.map((s) => s.id));
 const YEAR_SEM_SECTIONS = new Set([
-  'end-exam', 'internals', 'cgpa', 'attendance', 'attendance-download', 'fees', 'fee-verification', 'timetable',
+  'end-exam', 'internals', 'attendance', 'attendance-download', 'fees', 'fee-verification', 'timetable',
 ]);
-const GET_LABEL_SECTIONS = new Set(['cgpa', 'internals', 'hostel', 'profile', 'fees', 'fee-verification', 'discipline', 'awards']);
+const GET_LABEL_SECTIONS = new Set(['internals', 'hostel', 'profile', 'fees', 'fee-verification', 'discipline', 'awards']);
 
 const StudentDirectory = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { can } = useRbac();
+  const sections = STUDENT_INFO_SECTIONS.filter(s=>can({module:studentInfoModules[s.id],action:'VIEW'}));
   const canEdit = can({ module: 'STUDENT_RECORDS', action: 'EDIT' });
 
   const [students, setStudents] = useState([]);
@@ -37,7 +39,7 @@ const StudentDirectory = () => {
   const [semester, setSemester] = useState('All Semesters');
 
   const sectionParam = (searchParams.get('section') || '').toLowerCase();
-  const activeSection = VALID_SECTIONS.has(sectionParam) ? sectionParam : 'list';
+  const activeSection = sections.some(s=>s.id===sectionParam) ? sectionParam : 'list';
 
   const selectSection = (nextSection) => {
     const next = new URLSearchParams(searchParams);
@@ -121,7 +123,7 @@ const StudentDirectory = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-3">
-          <StudentInfoNav activeSection={activeSection} onSelectSection={selectSection} />
+          <StudentInfoNav sections={sections} activeSection={activeSection} onSelectSection={selectSection} />
         </div>
 
         <div className="lg:col-span-9 space-y-5 min-w-0">
@@ -173,9 +175,6 @@ const StudentDirectory = () => {
               )}
               {activeSection === 'internals' && (
                 <StudentMarksView dossier={dossier} mode="internals" />
-              )}
-              {activeSection === 'cgpa' && (
-                <StudentMarksView dossier={dossier} mode="cgpa" academicYear={academicYear} semester={semester} />
               )}
               {(activeSection === 'attendance' || activeSection === 'attendance-download') && (
                 <StudentAttendanceView

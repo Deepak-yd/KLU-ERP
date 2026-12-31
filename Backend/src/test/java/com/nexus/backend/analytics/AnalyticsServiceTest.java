@@ -33,13 +33,13 @@ class AnalyticsServiceTest {
         MaintenanceTicketRepository ticketRepo = mock(MaintenanceTicketRepository.class);
         AccessPackageRepository packageRepo = mock(AccessPackageRepository.class);
 
-        User studentUser = User.builder().id(1L).username("2400031114").role(Role.STUDENT).build();
+        User studentUser = User.builder().id(1L).username("26000019999").role(Role.STUDENT).build();
         User wardenUser = User.builder().id(2L).username("WRD0001").role(Role.WARDEN).build();
         Student student = Student.builder()
                 .id(11L)
                 .user(studentUser)
                 .name("Aarav")
-                .institutionalId("2400031114")
+                .institutionalId("26000019999")
                 .admissionYear(2024)
                 .attendancePercentage(86)
                 .cgpa(9.2)
@@ -49,7 +49,7 @@ class AnalyticsServiceTest {
         Enrollment enrollment = Enrollment.builder().id(8L).student(student).course(course).status("ACTIVE").build();
         HostelGatePass pass = HostelGatePass.builder()
                 .id(3L)
-                .studentUsername("2400031114")
+                .studentUsername("26000019999")
                 .hostelBlock("Tulip Block")
                 .roomNo("304")
                 .reason("Home visit")
@@ -58,7 +58,7 @@ class AnalyticsServiceTest {
                 .status("REQUESTED")
                 .build();
 
-        when(userRepo.findByUsername("2400031114")).thenReturn(Optional.of(studentUser));
+        when(userRepo.findByUsername("26000019999")).thenReturn(Optional.of(studentUser));
         when(userRepo.findByUsername("WRD0001")).thenReturn(Optional.of(wardenUser));
         when(userRepo.findAll()).thenReturn(List.of(studentUser, wardenUser));
         when(userRepo.findByRole(Role.STUDENT)).thenReturn(List.of(studentUser));
@@ -74,7 +74,7 @@ class AnalyticsServiceTest {
         when(materialRepo.findAllByOrderByCreatedAtDesc()).thenReturn(List.of());
         when(assignmentRepo.findAll()).thenReturn(List.of());
         when(passRepo.findAll()).thenReturn(List.of(pass));
-        when(passRepo.findTop5ByStudentUsernameOrderByOutTimeDesc("2400031114")).thenReturn(List.of(pass));
+        when(passRepo.findTop5ByStudentUsernameOrderByOutTimeDesc("26000019999")).thenReturn(List.of(pass));
         when(passRepo.findTop5ByOrderByOutTimeDesc()).thenReturn(List.of(pass));
         when(ticketRepo.findAll()).thenReturn(List.of());
 
@@ -84,7 +84,7 @@ class AnalyticsServiceTest {
                 passRepo, ticketRepo, packageRepo
         );
 
-        AnalyticsResponse studentDash = service.getAnalytics("2400031114");
+        AnalyticsResponse studentDash = service.getAnalytics("26000019999");
         assertEquals("STUDENT", studentDash.role());
         assertEquals("PERSONAL", studentDash.scope());
         assertEquals(86.0, studentDash.summary().attendanceRate());

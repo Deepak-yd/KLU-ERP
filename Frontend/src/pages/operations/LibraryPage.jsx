@@ -10,7 +10,7 @@ const LibraryPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get('tab') || searchParams.get('library') || 'Titles List';
   const activeView = LIBRARY_TABS.find((t) => t.toLowerCase() === rawTab.toLowerCase()) || 'Titles List';
-  const { can } = useRbac();
+  const { can,role } = useRbac();
   const isLibrarian = can({ module: 'LIBRARY', action: 'CREATE' });
 
   const [books, setBooks] = useState([]);
@@ -75,7 +75,7 @@ const LibraryPage = () => {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
-          {LIBRARY_TABS.map((tab) => (
+          {LIBRARY_TABS.filter(tab=>role!=='ADMIN'||tab==='Titles List').map((tab) => (
             <button
               key={tab}
               type="button"

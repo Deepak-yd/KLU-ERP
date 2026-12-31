@@ -15,5 +15,7 @@ public interface CourseRegistrationRepository extends JpaRepository<CourseRegist
             String semester,
             String courseCode
     );
+    long countBySemesterIgnoreCaseAndCourseCodeIgnoreCaseAndSectionCodeIgnoreCaseAndStatusIn(
+            String semester, String courseCode, String sectionCode, List<String> statuses);
     List<CourseRegistration> findByStatusInOrderByCreatedAtDesc(List<String> statuses);
 }

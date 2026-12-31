@@ -43,6 +43,24 @@ public class AdmissionApplication {
     @Column(name = "entrance_score")
     private Double entranceScore;
 
+    @Column(name = "marksheet_original_name")
+    private String marksheetOriginalName;
+
+    @Column(name = "marksheet_stored_name")
+    private String marksheetStoredName;
+
+    @Column(name = "marksheet_content_type", length = 128)
+    private String marksheetContentType;
+
+    @Column(name = "aadhaar_original_name")
+    private String aadhaarOriginalName;
+
+    @Column(name = "aadhaar_stored_name")
+    private String aadhaarStoredName;
+
+    @Column(name = "aadhaar_content_type", length = 128)
+    private String aadhaarContentType;
+
     @Column(name = "merit_rank")
     private Integer meritRank;
 

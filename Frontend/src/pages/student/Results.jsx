@@ -10,6 +10,7 @@ const StudentResults = () => {
   const [academicYear, setAcademicYear] = useState('All Years');
   const [semesterTerm, setSemesterTerm] = useState('All Semesters');
   const [marks, setMarks] = useState([]);
+  const [assignmentMarks,setAssignmentMarks]=useState([]);
   const [cgpaSummary, setCgpaSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -20,12 +21,14 @@ const StudentResults = () => {
         academicYear,
         semester: semesterTerm,
       });
-      const [marksData, summaryData] = await Promise.all([
+      const [marksData, summaryData, assessmentData] = await Promise.all([
         apiFetch(`/api/students/me/marks?${params.toString()}`),
         apiFetch(`/api/academic/cgpa-summary?${params.toString()}`).catch(() => null),
+        apiFetch('/api/academic/assignments/my-results').catch(()=>[]),
       ]);
       setMarks(Array.isArray(marksData) ? marksData : []);
       setCgpaSummary(summaryData);
+      setAssignmentMarks(Array.isArray(assessmentData)?assessmentData:[]);
       setError('');
     } catch (requestError) {
       setError(requestError.message || 'Unable to load marks.');
@@ -67,6 +70,8 @@ const StudentResults = () => {
 
       {error && <p role="alert" className="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-400">{error}</p>}
 
+      <Card className="p-6 space-y-4"><h3 className="text-lg font-bold">Assignment assessment results</h3><p className="text-sm text-slate-400">Faculty-graded marks synced from submitted coursework. Kept separate from published final examination grades; course weighting policy must be configured.</p>
+      {assignmentMarks.length===0?<p className="text-sm text-slate-400">No graded assignments yet.</p>:<div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th className="p-2">Course</th><th>Assignment</th><th>Term</th><th>Marks</th><th>Feedback</th></tr></thead><tbody>{assignmentMarks.filter(a=>(academicYear==='All Years'||a.semester.startsWith(academicYear.slice(0,4)))&&(semesterTerm==='All Semesters'||a.semester.includes(semesterTerm.split(' ')[0].toUpperCase()))).map(a=><tr className="border-t border-white/10" key={a.assignmentId}><td className="p-2">{a.courseCode}</td><td>{a.title}</td><td>{a.semester}</td><td className="text-emerald-300 font-bold">{a.score}/{a.maxMarks}</td><td>{a.feedback}</td></tr>)}</tbody></table></div>}</Card>
       <StudentCgpaSummaryCard summary={cgpaSummary} loading={loading && !cgpaSummary} termLabel={termLabel} />
 
       <Card className="overflow-hidden border-white/10 bg-white/[0.03]">

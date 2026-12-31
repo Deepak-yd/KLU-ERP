@@ -90,12 +90,13 @@ export function resolveModuleDestination(moduleKey, { role, permissions } = {}) 
     case 'ADMISSION':
       return { path: '/portal/admissions', label: 'Admissions Desk', mode: canMutate ? 'Register & Issue IDs' : 'View Only' };
     case 'STUDENT_RECORDS':
+      if(role==='ADMISSION') return {path:'/portal/admissions?tab=enrollment',label:'Admission Enrollment',mode:'View Only'};
       if (role === 'STUDENT' && scope === 'SELF') {
         return { path: '/portal/lms/courses', label: 'Courses & Subjects', mode: 'View Only' };
       }
       return { path: '/portal/student-records', label: role === 'FACULTY' ? 'Student Information' : 'Student Records', mode: canMutate ? 'Edit' : 'View Only' };
     case 'CURRICULUM':
-      return canMutate
+      return canMutate && role==='ADMIN'
         ? { path: '/portal/admin/courses', label: 'Manage Courses', mode: 'Edit & Manage' }
         : { path: '/portal/lms/courses', label: 'Courses & Subjects', mode: 'View Only' };
     case 'TIMETABLE':
@@ -121,13 +122,14 @@ export function resolveModuleDestination(moduleKey, { role, permissions } = {}) 
     case 'INFRASTRUCTURE':
       return { path: '/portal/klerp/ticketing', label: 'Maintenance Tickets', mode: canMutate ? 'Manage' : 'View Only' };
     case 'FEES':
+      if(role==='ADMISSION') return {path:'/portal/admissions?tab=payments',label:'Admission Finance',mode:'Admission Receipts'};
       return { path: '/portal/finance/fees', label: 'Fees & Payments', mode: canMutate ? 'Manage' : 'View Only' };
     case 'LIBRARY':
       return { path: '/portal/services/library', label: 'Library', mode: canMutate ? 'Manage' : 'View Only' };
     case 'TRANSPORT':
       return { path: '/portal/klerp/transport', label: 'Transport', mode: canMutate ? 'Manage' : 'View Only' };
     case 'STUDENT_SERVICES':
-      return { path: '/portal/klerp/nodue', label: 'Student Services & No-Due', mode: canMutate ? 'Manage' : 'View Only' };
+      return { path: role==='STUDENT'?'/portal/klerp/nodue':'/portal/klerp/nodue?tab=Clearance+Queue', label: role==='STUDENT'?'Student Services & No-Due':'No-Due Clearance Queue', mode: canMutate ? 'Manage' : 'View Only' };
     default:
       return { path: '/portal/overview', label: moduleKey, mode: 'View' };
   }

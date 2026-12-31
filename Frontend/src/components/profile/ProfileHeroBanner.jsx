@@ -30,7 +30,7 @@ const ROLE_STYLES = {
   ADMISSION: {
     pill: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
     glow: 'from-purple-500/20 via-red-500/5 to-transparent',
-    subtitle: 'Admissions Office · Registration, ₹15k Fee & University ID Allocation',
+    subtitle: 'Admissions Office',
   },
 };
 
@@ -218,7 +218,7 @@ const ProfileHeroBanner = ({
         </div>
       </div>
 
-      <div className="relative mt-6 pt-5 border-t border-white/10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      {['STUDENT','FACULTY'].includes(profile.role)&&<div className="relative mt-6 pt-5 border-t border-white/10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <label className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400">
@@ -270,7 +270,7 @@ const ProfileHeroBanner = ({
             <span className="font-bold text-emerald-300">{dateSummary.attendanceRecords?.length || 0} Attendance</span>
           </button>
         )}
-      </div>
+      </div>}
     </Card>
   );
 };

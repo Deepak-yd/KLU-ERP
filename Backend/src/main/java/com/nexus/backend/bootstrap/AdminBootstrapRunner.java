@@ -16,15 +16,18 @@ public class AdminBootstrapRunner implements CommandLineRunner {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final String adminPassword;
+    private final com.nexus.backend.rbac.AccessPackageService accessPackageService;
 
     public AdminBootstrapRunner(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
+            com.nexus.backend.rbac.AccessPackageService accessPackageService,
             @Value("${KLU_ERP_ADMIN_PASSWORD:}") String adminPassword
     ) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.adminPassword = adminPassword;
+        this.accessPackageService=accessPackageService;
     }
 
     @Override
@@ -46,6 +49,8 @@ public class AdminBootstrapRunner implements CommandLineRunner {
                 .email("admin@klu.local")
                 .password(passwordEncoder.encode(adminPassword))
                 .role(Role.ADMIN)
+                .department("ADMIN")
+                .accessPackage(accessPackageService.getDefaultPackageForRole(Role.ADMIN))
                 .build());
     }
 }

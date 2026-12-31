@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { Analytics } from '@vercel/analytics/react';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 import Login from './pages/Login.jsx';
 import DashboardLayout from './layouts/DashboardLayout.jsx';
 import StudentDirectory from './pages/student/StudentDirectory.jsx';
@@ -13,6 +14,7 @@ import LmsMaterialsViewPage from './pages/lms/LmsMaterialsViewPage.jsx';
 import FacultyMarkAttendance from './pages/faculty/MarkAttendance';
 import LmsMyCourses from './pages/lms/MyCourses';
 import LmsAssignments from './pages/lms/Assignments';
+import ManagedAssignments from './pages/lms/ManagedAssignments.jsx';
 import LmsCourseList from './pages/lms/CourseList';
 import LmsCoursePlayer from './pages/lms/CoursePlayer';
 import LmsQuiz from './pages/lms/Quiz';
@@ -20,6 +22,9 @@ import LmsInstructorCourses from './pages/lms/InstructorCourses';
 import FacultyEnterMarks from './pages/faculty/EnterMarks';
 import AdminUserManagement from './pages/admin/Users';
 import AdminCourses from './pages/admin/Courses.jsx';
+import AcademicTerms from './pages/admin/AcademicTerms.jsx';
+import InstitutionWorkspace from './pages/admin/InstitutionWorkspace.jsx';
+import QuizWorkspace from './pages/klerp/QuizWorkspace.jsx';
 import RbacGovernance from './pages/admin/RbacGovernance.jsx';
 import ServiceRegistryPage from './pages/admin/ServiceRegistryPage.jsx';
 import AdminReports from './pages/lms/AdminReports.jsx';
@@ -106,6 +111,7 @@ function App() {
             <Route path="klerp/ticketing" element={<TicketingSupportPage />} />
             <Route path="klerp/feedback" element={<FeedbackSurveyPage />} />
             <Route path="klerp/phd_exit_survey" element={<FeedbackSurveyPage />} />
+            <Route path="klerp/quiz" element={<QuizWorkspace />} />
             <Route path="klerp/:moduleKey" element={<KlerpModulePage />} />
             <Route path="profile" element={<Profile />} />
             <Route path="student-records" element={<StudentDirectory />} />
@@ -122,6 +128,8 @@ function App() {
             <Route path="admin/dashboard" element={<DashboardPage />} />
             <Route path="admin/users" element={<AdminUserManagement />} />
             <Route path="admin/courses" element={<AdminCourses />} />
+            <Route path="admin/academic-terms" element={<AcademicTerms />} />
+            <Route path="institution" element={<InstitutionWorkspace />} />
             <Route path="admin/rbac" element={<RbacGovernance />} />
             <Route path="admin/services" element={<ServiceRegistryPage />} />
 
@@ -129,7 +137,8 @@ function App() {
             <Route path="lms/courses" element={<LmsCourseList />} />
             <Route path="lms/materials" element={<LmsMaterialsViewPage />} />
             <Route path="lms/student/courses" element={<LmsMyCourses />} />
-            <Route path="lms/student/assignments" element={<LmsAssignments />} />
+            <Route path="lms/student/assignments" element={<ManagedAssignments />} />
+            <Route path="lms/instructor/assignments" element={<ManagedAssignments />} />
             <Route path="lms/global/courses" element={<LmsCourseList />} />
             <Route path="lms/module/:id" element={<ModuleExplorer />} />
             <Route path="lms/assignment/:id" element={<AssignmentDetail />} />
@@ -139,6 +148,7 @@ function App() {
           </Route>
         </Routes>
         <Analytics />
+        <SpeedInsights />
       </Router>
       </RbacProvider>
     </ThemeProvider>

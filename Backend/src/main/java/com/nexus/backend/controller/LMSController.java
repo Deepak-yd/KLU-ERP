@@ -169,17 +169,25 @@ public class LMSController {
     }
 
     @PostMapping("/courses")
-    @PreAuthorize("isAuthenticated()")
+    @Transactional
+    @PreAuthorize("hasAnyRole('ADMIN','FACULTY')")
     @RequirePermission(module = ErpModule.CURRICULUM, action = PermissionAction.CREATE)
     public CourseSummary createCourse(@RequestBody CourseWriteRequest req, @AuthenticationPrincipal UserDetails userDetails) {
         if (req == null || req.name() == null || req.name().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Course name is required.");
         }
         User actor = getActor(userDetails);
-        String instructor = (req.instructor() == null || req.instructor().isBlank()) ? actor.getName() : req.instructor().trim();
+        if(req.description()==null||req.description().isBlank()||req.category()==null||req.category().isBlank()||req.complexity()==null||req.complexity().isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Course description, department and level are required.");
+        if(courseRepository.findAll().stream().anyMatch(c->req.name().trim().equalsIgnoreCase(c.getName())))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"A course with that name already exists.");
+        if(actor.getRole()==Role.FACULTY&&!req.category().trim().equalsIgnoreCase(actor.getDepartment()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Create courses only for your own department.");
+        String instructor = actor.getRole()==Role.FACULTY?actor.getName():(req.instructor()==null||req.instructor().isBlank()?actor.getName():req.instructor().trim());
         Course saved = courseRepository.save(Course.builder()
                 .name(req.name().trim())
                 .instructor(instructor)
+                .ownerUsername(actor.getUsername())
                 .category(req.category())
                 .complexity(req.complexity())
                 .description(req.description())
@@ -198,11 +206,21 @@ public class LMSController {
     }
 
     @PutMapping("/courses/{id}")
-    @PreAuthorize("isAuthenticated()")
+    @Transactional
+    @PreAuthorize("hasAnyRole('ADMIN','FACULTY')")
     @RequirePermission(module = ErpModule.CURRICULUM, action = PermissionAction.EDIT)
-    public CourseSummary updateCourse(@PathVariable Long id, @RequestBody CourseWriteRequest req) {
+    public CourseSummary updateCourse(@PathVariable Long id, @RequestBody CourseWriteRequest req,@AuthenticationPrincipal UserDetails userDetails) {
         Course course = courseRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Course not found."));
+        User actor=getActor(userDetails);
+        if(actor.getRole()!=Role.ADMIN){
+            if(course.getOwnerUsername()==null||!actor.getUsername().equalsIgnoreCase(course.getOwnerUsername()))
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Faculty may only update their own course records.");
+            if(req.category()!=null&&!req.category().trim().equalsIgnoreCase(actor.getDepartment()))
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Cannot transfer a course to another department.");
+            if(req.instructor()!=null&&!req.instructor().equalsIgnoreCase(actor.getName()))
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Cannot change the assigned instructor.");
+        }
         if (req.name() != null && !req.name().isBlank()) course.setName(req.name().trim());
         if (req.instructor() != null) course.setInstructor(req.instructor().trim());
         if (req.category() != null) course.setCategory(req.category().trim());
@@ -399,6 +417,7 @@ public class LMSController {
         boolean allY = academicYear == null || academicYear.isBlank() || "All Years".equalsIgnoreCase(academicYear.trim());
         boolean allS = semester == null || semester.isBlank() || "All Semesters".equalsIgnoreCase(semester.trim());
         return assignmentRepository.findAll().stream()
+                .filter(a->a.getSectionCode()==null)
                 .filter(a -> {
                     if (allY && allS) return true;
                     String rowSem = a.getSemester() != null && !a.getSemester().isBlank() ? a.getSemester() : "2026-27 ODD";
@@ -435,6 +454,7 @@ public class LMSController {
     public AssignmentResponse updateAssignment(@PathVariable Long id, @RequestBody AssignmentWriteRequest req) {
         Assignment a = assignmentRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Assignment not found."));
+        if(a.getSectionCode()!=null)throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Use the managed assignment workspace.");
         if (req.title() != null && !req.title().isBlank()) a.setTitle(req.title().trim());
         if (req.description() != null) a.setDescription(req.description());
         if (req.deadline() != null) a.setDeadline(req.deadline());
@@ -452,6 +472,8 @@ public class LMSController {
     @PreAuthorize("isAuthenticated()")
     @RequirePermission(module = ErpModule.LMS, action = PermissionAction.DELETE)
     public void deleteAssignment(@PathVariable Long id) {
+        var assignment=assignmentRepository.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if(assignment.getSectionCode()!=null)throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Managed assignments retain their grading history.");
         assignmentRepository.deleteById(id);
     }
 
@@ -593,6 +615,7 @@ public class LMSController {
                 .map(enrollment -> enrollment.getCourse().getId())
                 .toList();
         return assignmentRepository.findAll().stream()
+                .filter(a->a.getSectionCode()==null && "ACTIVE".equalsIgnoreCase(a.getStatus()))
                 .filter(assignment -> assignment.getCourse() == null
                         || enrolledCourseIds.isEmpty()
                         || enrolledCourseIds.contains(assignment.getCourse().getId()))
@@ -617,6 +640,7 @@ public class LMSController {
         getCurrentStudent(studentId, userDetails);
         Assignment assignment = assignmentRepository.findById(assignmentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Assignment not found."));
+        if(assignment.getSectionCode()!=null)throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Use the managed assignment workspace.");
         return toAssignmentResponse(assignment);
     }
 

@@ -1,30 +1,29 @@
 import React from 'react';
-import { motion } from 'framer-motion';
-import logo from '../picture/logo.png';
+import { Link, useOutletContext } from 'react-router-dom';
+import { ArrowUpRight, LayoutGrid } from 'lucide-react';
+import { useRbac } from '../context/RbacContext.jsx';
+import PageHeader from '../components/ui/PageHeader.jsx';
+import Card from '../components/ui/Card.jsx';
 
-const Overview = () => (
-  <div className="min-h-[calc(100vh-12rem)] w-full flex items-center justify-center relative">
-    <div className="absolute w-80 h-80 rounded-full bg-red-600/15 blur-[90px] pointer-events-none" />
-    <motion.div
-      initial={{ opacity: 0, scale: 0.92 }}
-      animate={{ opacity: 1, scale: 1, y: [0, -14, 0] }}
-      transition={{
-        opacity: { duration: 0.6 },
-        scale: { duration: 0.6 },
-        y: { duration: 5, repeat: Infinity, ease: 'easeInOut' },
-      }}
-      className="relative flex flex-col items-center justify-center p-10 rounded-[3rem] liquid-glass-card gap-5"
-    >
-      <img
-        src={logo}
-        alt="University Logo"
-        className="w-56 h-56 md:w-72 md:h-72 object-contain drop-shadow-[0_20px_40px_rgba(0,0,0,0.6)]"
-      />
-      <span className="rounded-full border border-white/15 bg-black/40 px-4 py-1.5 text-[10px] font-bold uppercase tracking-[0.25em] text-slate-300">
-        Press <kbd className="text-red-400 font-black">⌘K</kbd> to jump to any module
-      </span>
-    </motion.div>
+const roleNames={ADMIN:'University Administration',FACULTY:'Faculty Workspace',STUDENT:'Student Portal',WARDEN:'Hostel Administration',ADMISSION:'Admission Office'};
+export default function Overview(){
+  const {activeMenu=[],role}=useOutletContext()||{};
+  const {rbac}=useRbac();
+  const groups=activeMenu.filter(g=>g.group!=='Core Portal');
+  return <div className="space-y-6 pb-10">
+    <PageHeader eyebrow={rbac?.packageName||'Your workspace'} title={roleNames[role]||'ERP'} accent="Home" subtitle="Your assigned responsibilities, tools and work queues."/>
+    <div className="grid gap-4 md:grid-cols-2">
+      {activeMenu.find(g=>g.group==='Core Portal')?.items.filter(i=>i.label!=='Home').map(i=><Link key={i.path} to={i.path} className="rounded-xl border border-white/10 p-4 flex items-center gap-3 hover:border-red-500/50"><i.icon size={19}/><span className="font-bold">{i.label}</span><ArrowUpRight className="ml-auto" size={15}/></Link>)}
+    </div>
+    {groups.map(group=><Card key={group.group} className="p-5 border-white/10 bg-white/[0.03]">
+      <h2 className="font-bold text-sm uppercase tracking-wide flex gap-2 items-center mb-4"><LayoutGrid size={16} className="text-red-400"/>{group.group}</h2>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {group.items.map(item=><div key={item.label} className="rounded-xl border border-white/10 bg-black/20 p-3">
+          <Link to={item.path} className="flex items-center gap-2 text-sm font-bold hover:text-red-400"><item.icon size={17}/>{item.label}<ArrowUpRight size={13} className="ml-auto"/></Link>
+          {item.subItems?.length>0&&<div className="pl-6 pt-2 space-y-1">{item.subItems.map(s=><Link key={s.path} to={s.path} className="block text-xs text-slate-400 hover:text-white">{s.label}</Link>)}</div>}
+        </div>)}
+      </div>
+    </Card>)}
+    {!groups.length&&<p className="text-sm text-slate-400">No operational modules are assigned to this account.</p>}
   </div>
-);
-
-export default Overview;
+}

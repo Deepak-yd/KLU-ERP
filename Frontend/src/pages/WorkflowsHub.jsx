@@ -3,10 +3,11 @@ import { Link } from 'react-router-dom';
 import { GitPullRequest, Clock, CheckCircle2, XCircle, RotateCcw, Send, Zap, ArrowRight, Layers } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { WorkflowTrackerDrawer } from '../components/erp/ErpArchetypes';
+import {routeAllowed} from '../utils/routeAccess.js';
 import { useRbac } from '../context/RbacContext.jsx';
 
 const WorkflowsHub = () => {
-  const { isAdmin, role } = useRbac();
+  const { isAdmin, role,rbac } = useRbac();
   const [definitions, setDefinitions] = useState([]);
   const [myWorkflows, setMyWorkflows] = useState({ initiated: [], assignedToMyRole: [] });
   const [lifecycle, setLifecycle] = useState(null);
@@ -85,14 +86,15 @@ const WorkflowsHub = () => {
     }
   };
 
+  const visibleStages=(lifecycle?.stages||[]).filter(s=>s.targetPath&&routeAllowed(s.targetPath,rbac));
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-black tracking-tight text-white">
-          Workflows &amp; <span className="text-red-500">Event Bus.</span>
+          Workflow <span className="text-red-500">Tracker</span>
         </h1>
         <p className="text-sm text-slate-400">
-          W1–W17 approval chains with SLA escalation, Segregation-of-Duty checks, and cross-module event outbox.
+          Review your assigned approvals and requests.
         </p>
       </div>
 
@@ -102,7 +104,7 @@ const WorkflowsHub = () => {
         </div>
       )}
 
-      {lifecycle?.stages?.length > 0 && (
+      {visibleStages.length>0&&(
         <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-white font-bold">
@@ -114,7 +116,7 @@ const WorkflowsHub = () => {
             </span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {lifecycle.stages.map((stage) => {
+            {visibleStages.map((stage) => {
               const statusUpper = String(stage.status || '').toUpperCase();
               const tone = ['CLEARED', 'ELIGIBLE', 'COMPLETED', 'VERIFIED'].includes(statusUpper)
                 ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
@@ -146,7 +148,7 @@ const WorkflowsHub = () => {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 space-y-4">
+        {isAdmin&&<div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 space-y-4">
           <div className="flex items-center gap-2 text-white font-bold">
             <GitPullRequest className="w-4 h-4 text-red-500" />
             <span>Initiate Workflow (W1–W17)</span>
@@ -195,7 +197,7 @@ const WorkflowsHub = () => {
               <Send className="w-4 h-4" /> Submit Request
             </button>
           </form>
-        </div>
+        </div>}
 
         <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 space-y-4">
           <div className="flex items-center gap-2 text-white font-bold">

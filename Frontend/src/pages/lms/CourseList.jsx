@@ -9,7 +9,7 @@ import { useRbac } from '../../context/RbacContext.jsx';
 import { buildTermLabel } from '../../utils/academicTerm.js';
 
 const CourseList = () => {
-  const { rbac } = useRbac();
+  const { rbac,can,suspended } = useRbac();
   const user = JSON.parse(localStorage.getItem('user') || '{}');
   const role = rbac?.role || user.role || 'STUDENT';
   const isStudent = role === 'STUDENT';
@@ -22,6 +22,19 @@ const CourseList = () => {
   const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
+  const [newCourse,setNewCourse]=useState({name:'',category:'',complexity:'Core',description:''});
+  const [savingCourse,setSavingCourse]=useState(false);
+  const [courseNotice,setCourseNotice]=useState('');
+  const createAllowed=role==='FACULTY'&&!suspended&&can({module:'CURRICULUM',action:'CREATE'});
+  useEffect(()=>setNewCourse(v=>({...v,category:rbac?.departmentId||user.department||v.category})),[rbac?.departmentId,user.department]);
+  const createCourse=async e=>{
+    e.preventDefault();setSavingCourse(true);setError('');setCourseNotice('');
+    try{
+      const result=await apiFetch('/api/lms/courses',{method:'POST',body:JSON.stringify({...newCourse,category:user.department||newCourse.category})});
+      setCourseNotice('Course '+result.courseCode+' created. Academic coordinator publication is required before registration.');
+      setNewCourse(v=>({...v,name:'',description:''}));await loadCourses();
+    }catch(err){setError(err.message||'Unable to create course.')}finally{setSavingCourse(false)}
+  };
 
   const loadCourses = useCallback(async () => {
     try {
@@ -85,9 +98,17 @@ const CourseList = () => {
             ? `Your saved registered courses and university course catalog · ${termLabel}`
             : `Courses and subjects synchronized across KLU ERP · ${termLabel}`
         }
-        viewOnly
+        viewOnly={!createAllowed}
       />
 
+      {createAllowed&&<Card className="border-white/10 p-5 space-y-3"><h2 className="font-bold">Create course</h2>
+        <form className="grid gap-3 md:grid-cols-2" onSubmit={createCourse}>
+          <label className="text-xs">Course title<input required value={newCourse.name} onChange={e=>setNewCourse(v=>({...v,name:e.target.value}))} className="block w-full mt-1 bg-black/30 border border-white/10 rounded-lg p-3"/></label>
+          <label className="text-xs">Department<input required value={user.department||newCourse.category} onChange={e=>setNewCourse(v=>({...v,category:e.target.value}))} readOnly={!!user.department} className="block w-full mt-1 bg-black/30 border border-white/10 rounded-lg p-3"/></label>
+          <label className="text-xs">Course level<select value={newCourse.complexity} onChange={e=>setNewCourse(v=>({...v,complexity:e.target.value}))} className="block w-full mt-1 bg-black/30 border border-white/10 rounded-lg p-3"><option>Core</option><option>Elective</option><option>Advanced</option></select></label>
+          <label className="text-xs md:col-span-2">Description<textarea required rows={3} value={newCourse.description} onChange={e=>setNewCourse(v=>({...v,description:e.target.value}))} className="block w-full mt-1 bg-black/30 border border-white/10 rounded-lg p-3"/></label>
+          <button disabled={savingCourse} type="submit" className="bg-red-600 disabled:opacity-50 rounded-xl px-4 py-3 text-sm font-bold">{savingCourse?'Saving…':'Create course'}</button>
+        </form>{courseNotice&&<p role="status" className="text-emerald-400 text-sm">{courseNotice}</p>}</Card>}
       <AcademicTermFilter
         academicYear={academicYear}
         semesterTerm={semesterTerm}

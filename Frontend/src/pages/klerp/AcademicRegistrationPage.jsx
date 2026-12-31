@@ -11,7 +11,7 @@ import SemesterCourseCatalog from '../../components/academic/SemesterCourseCatal
 const AcademicRegistrationPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const mode = searchParams.get('tab') || 'Regular Course Registration';
-  const [semester, setSemester] = useState(() => searchParams.get('semester') || '2026-27 ODD');
+  const [semester, setSemester] = useState(() => searchParams.get('semester') || '');
   const [workspace, setWorkspace] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState(null);
@@ -25,6 +25,7 @@ const AcademicRegistrationPage = () => {
       const params = new URLSearchParams({ semester, mode });
       const data = await apiFetch(`/api/academic/registrations/workspace?${params.toString()}`);
       setWorkspace(data);
+      if (!semester && data.semester) setSemester(data.semester);
     } catch (err) {
       setError(err.message || 'Unable to load semester course registration.');
     } finally {
@@ -98,7 +99,7 @@ const AcademicRegistrationPage = () => {
         body: JSON.stringify({ semester }),
       });
       setWorkspace(updated);
-      setMessage(`Semester registration saved in ERP for ${semester} and registration portal locked again.`);
+      setMessage(`Registration submitted for ${semester}. Await faculty advisor approval.`);
     } catch (err) {
       setError(err.message || 'Failed to save semester registration.');
     } finally {
@@ -106,9 +107,10 @@ const AcademicRegistrationPage = () => {
     }
   };
 
-  const semesters = workspace?.availableSemesters || ['2026-27 ODD', '2026-27 EVEN', '2027-28 ODD', '2027-28 EVEN'];
+  const semesters = workspace?.availableSemesters || [];
   const contentVisible = Boolean(workspace?.contentVisible);
   const registrationSaved = Boolean(workspace?.registrationSaved);
+  const reviewPending = workspace?.registrations?.some(r=>r.status==='SUBMITTED');
   const dueInr = workspace?.outstandingFeeDue ?? 0;
 
   return (
@@ -120,7 +122,9 @@ const AcademicRegistrationPage = () => {
         subtitle={
           contentVisible
             ? 'Select courses and sections below, verify your timetable slots, and click Save Registration to update ERP and lock the registration window.'
-            : registrationSaved
+            : reviewPending
+              ? 'Registration is submitted and locked pending faculty review. The confirmed timetable will update after approval.'
+              : registrationSaved
               ? `Course registration for ${semester} is saved in ERP and locked. View your saved courses in Time Tables or Courses & Subjects.`
               : 'Faculty fee verification clearance is required before viewing and registering semester courses.'
         }
@@ -162,17 +166,17 @@ const AcademicRegistrationPage = () => {
 
           <div className="space-y-2">
             <p className={`text-[10px] font-black uppercase tracking-[0.25em] ${registrationSaved ? 'text-emerald-400' : 'text-red-400'}`}>
-              {registrationSaved ? 'Saved & Locked in ERP' : 'Faculty Fee Verification Required'}
+              {reviewPending ? 'Awaiting Faculty Approval' : registrationSaved ? 'Saved & Locked in ERP' : 'Faculty Fee Verification Required'}
             </p>
             <h2 className="text-xl sm:text-2xl font-black text-white">
               {registrationSaved
-                ? `Course Registration Locked (${semester})`
+                ? reviewPending ? `Registration submitted (${semester})` : `Course Registration Locked (${semester})`
                 : 'Contact Faculty for Fee Verification'}
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-lg mx-auto">
               {registrationSaved ? (
                 <>
-                  Your course &amp; section selections for <strong className="text-white">{semester}</strong> have been saved to ERP and the registration window is now locked again.
+                  {reviewPending ? 'Your course selections are awaiting faculty advisor approval. They will appear in your timetable after approval.' : 'Your course & section selections have been saved.'}<br/>Term: <strong className="text-white">{semester}</strong> is currently locked.
                   View your schedule and subjects in <strong className="text-white">Time Tables</strong> or <strong className="text-white">Courses &amp; Subjects</strong>. To make changes, ask your Faculty Advisor to deregister courses and re-open registration.
                 </>
               ) : (

@@ -1,3 +1,19 @@
+# Upgrade preview: start here
+
+Read [Implementation status](docs/IMPLEMENTATION-STATUS.md) for exactly what this increment implements and what remains. This is a separate copy of your current KLU-ERP repository. It is not a production-approved campus system.
+
+## Run the packaged preview on Windows
+
+Install Java 17+ and Node.js 18+. Extract the supplied ZIP. Open PowerShell in the extracted KLU-ERP folder and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\run-preview.ps1
+````
+
+Choose a local admin password (12+ characters). The initial username is **admin**. Open http://127.0.0.1:5173 when the frontend starts. The backend can take 30–60 seconds to initialize on first boot. The preview stores its own data in `Backend/local-preview/`, never your original MySQL database. Subsequent starts keep the same admin password; JWT sessions are regenerated. Press Ctrl+C in the preview terminal to shut down. Use fictional accounts only. The included frontend is built to proxy to the backend using the preview server.
+
+To rebuild from source: Java 17 JDK and Maven 3.9+; `cd Backend && mvn package`; then `cd ../Frontend && npm ci && npm test && npm run build`. For the packaged same-origin preview set `VITE_API_URL` to an empty value before the build (PowerShell: `$env:VITE_API_URL = ''`). The original MySQL/gateway deployment remains below, but use the explicit `admin-bootstrap` profile with a secure password when creating a new database. Default simulated payment credentials are not enabled outside local-preview.
+
 # KLU ERP — Campus Enterprise Resource Planning & LMS Platform
 
 **KLU ERP** is a full-stack, role-governed university ERP and Learning Management System built with **React 18 (Vite + Tailwind CSS)**, **Java 17 / Spring Boot 3**, **Netflix Eureka Service Registry**, **Spring Cloud API Gateway**, **MySQL 8**, and **Razorpay Checkout**.
@@ -162,7 +178,7 @@ Public self-registration is disabled (`POST /api/auth/register` returns HTTP `40
 Students and Administrators can pay any due fee ledger item or initiate direct campus fee payments (**Tuition**, **Examination**, **Hostel**, **Transport**, **Library Fine**, **Certification**) through a transparent multi-stage Razorpay workflow:
 
 1. **Fee Trigger**: Open `/portal/finance/fees` directly or follow pre-filled links from **My Hostel**, **Transport**, **Library OPAC**, **No-Due Clearance**, or **Exam Hall Ticket**. If a student has an active `Student.feeDue` balance without an open ledger demand, `GET /api/finance/fees` automatically prepares an open `SEMESTER TUITION FEE` item.
-2. **Order Creation (`POST /api/finance/razorpay/create-order` or `/quick-order`)**: Generates a `CREATED` `PaymentTransaction` and Razorpay order ID (supports live Razorpay keys via `RAZORPAY_KEY_ID`/`RAZORPAY_KEY_SECRET` or automatic local Test Gateway mode when using default `rzp_test_NexusErp2026`). Suspended accounts are blocked from initiating transactions.
+2. **Order Creation (`POST /api/finance/razorpay/create-order` or `/quick-order`)**: Generates a `CREATED` `PaymentTransaction` and Razorpay order ID (supports live Razorpay keys via `RAZORPAY_KEY_ID`/`RAZORPAY_KEY_SECRET` or explicit local-preview Test Gateway mode when using default `rzp_test_NexusErp2026`). Suspended accounts are blocked from initiating transactions.
 3. **Interactive Checkout (`RazorpayCheckoutModal`)**:
    - **Step 1 (Order & Method)**: Review order/student summary and pick **UPI / QR**, **Credit/Debit Card**, **NetBanking**, or **Wallets**.
    - **Step 2 (Processing & Verification)**: Executes `POST /api/finance/razorpay/verify` with HMAC-SHA256 signature verification, updating step indicators in real time (or records failures/cancellations via `POST /api/finance/razorpay/fail`).
@@ -301,3 +317,7 @@ npm run build
 ```
 
 GitHub Actions (`.github/workflows/ci.yml`) runs these checks automatically on every push and pull request targeting `main` or `master`.
+
+### Populated private demonstration
+
+This public source release intentionally excludes all prepared demo database snapshots and example account credentials. Use the local-preview profile and set your own admin password and JWT secret. The smoke scripts create fictional data only in an explicitly configured local test environment.

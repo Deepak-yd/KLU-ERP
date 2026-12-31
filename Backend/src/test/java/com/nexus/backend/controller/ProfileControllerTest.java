@@ -74,7 +74,7 @@ class ProfileControllerTest {
         AccessPackage pkg = AccessPackage.builder().id(2L).code("STUDENT_PACKAGE").name("Student Package").targetRole(Role.STUDENT).build();
         User user = User.builder()
                 .id(10L)
-                .username("2400031114")
+                .username("26000019999")
                 .name("Aarav")
                 .email("aarav@klu.edu.in")
                 .phone("9876543210")
@@ -87,7 +87,7 @@ class ProfileControllerTest {
                 .build();
         Student student = Student.builder()
                 .id(5L)
-                .institutionalId("2400031114")
+                .institutionalId("26000019999")
                 .name("Aarav")
                 .branch("Computer Science")
                 .admissionYear(2024)
@@ -100,7 +100,7 @@ class ProfileControllerTest {
                 .build();
         HostelGatePass pass = HostelGatePass.builder()
                 .id(1L)
-                .studentUsername("2400031114")
+                .studentUsername("26000019999")
                 .hostelBlock("Tulip Block")
                 .roomNo("304")
                 .reason("Weekend Home")
@@ -117,20 +117,20 @@ class ProfileControllerTest {
                 .tenthBoard("CBSE")
                 .build();
 
-        when(userRepo.findByUsername("2400031114")).thenReturn(Optional.of(user));
+        when(userRepo.findByUsername("26000019999")).thenReturn(Optional.of(user));
         when(studentRepo.findByUser(user)).thenReturn(Optional.of(student));
         when(scopeGuard.resolveDataScope(user)).thenReturn(DataScope.SELF);
         when(overrideRepo.existsByUserId(10L)).thenReturn(false);
         when(extendedRepo.findByUserId(10L)).thenReturn(Optional.of(ext));
         when(disciplineRepo.findByUserIdOrderByCreatedAtDesc(10L)).thenReturn(List.of());
-        when(gatePassRepo.findTop5ByStudentUsernameOrderByOutTimeDesc("2400031114")).thenReturn(List.of(pass));
+        when(gatePassRepo.findTop5ByStudentUsernameOrderByOutTimeDesc("26000019999")).thenReturn(List.of(pass));
 
         ProfileController controller = buildController(
                 facultyRepo, studentRepo, userRepo, gatePassRepo, packageRepo, courseRepo,
                 packageService, scopeGuard, overrideRepo, extendedRepo, disciplineRepo, encoder, auditService
         );
 
-        ProfileResponse res = controller.getMyProfile(principal("2400031114"));
+        ProfileResponse res = controller.getMyProfile(principal("26000019999"));
         assertEquals("STUDENT", res.role());
         assertEquals("Tulip Block", res.hostelBlock());
         assertEquals("304", res.roomNumber());

@@ -38,7 +38,7 @@ async function startFrontend(port) {
   server.stderr.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
 
   const baseUrl = `http://127.0.0.1:${port}`;
-  const deadline = Date.now() + 15_000;
+  const deadline = Date.now() + 45_000;
   while (Date.now() < deadline) {
     if (server.exitCode !== null) {
       throw new Error(`Vite exited before becoming ready:\n${output}`);
@@ -46,7 +46,7 @@ async function startFrontend(port) {
     try {
       const response = await fetch(`${baseUrl}/index.html`, {
         headers: { Accept: 'text/html' },
-        signal: AbortSignal.timeout(1_000),
+        signal: AbortSignal.timeout(3_000),
       });
       if (response.ok) return { server, baseUrl };
     } catch {

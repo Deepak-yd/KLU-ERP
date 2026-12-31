@@ -18,6 +18,9 @@ public class Course {
     private String name;
 
     private String instructor;
+
+    @Column(name="owner_username",length=64)
+    private String ownerUsername;
     private String category;
     private String complexity; // Using String for simplicity, can be Enum
     private String image;

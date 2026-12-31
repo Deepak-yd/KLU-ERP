@@ -20,7 +20,8 @@ public class UserDetailsServiceImpl implements UserDetailsService {
 
         return new org.springframework.security.core.userdetails.User(
                 user.getUsername(),
-                user.getPassword(),
+                user.getPassword(), user.isActive(), true, true,
+                user.getLockedUntil()==null || !user.getLockedUntil().isAfter(java.time.LocalDateTime.now()),
                 Collections.singletonList(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()))
         );
     }

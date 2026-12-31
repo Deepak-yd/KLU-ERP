@@ -46,6 +46,10 @@ public class FinanceController {
     private final EventBusService eventBusService;
 
     @Autowired(required = false)
+    private com.nexus.backend.academic.AcademicTermService termService;
+    @Autowired(required = false)
+    private com.nexus.backend.institution.InstitutionService institutionService;
+    @Autowired(required = false)
     private PaymentTransactionRepository paymentTransactionRepository;
 
     @Autowired(required = false)
@@ -83,6 +87,7 @@ public class FinanceController {
             @AuthenticationPrincipal UserDetails userDetails
     ) {
         var actor = userRepository.findByUsername(userDetails.getUsername()).orElseThrow();
+        if(actor.getRole()==Role.ADMISSION)throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Use Admission Finance.");
         String targetStudent = actor.getRole() == Role.STUDENT || studentId == null || studentId.isBlank()
                 ? actor.getUsername()
                 : studentId.trim();
@@ -123,6 +128,7 @@ public class FinanceController {
             @AuthenticationPrincipal UserDetails userDetails
     ) {
         User actor = userRepository.findByUsername(userDetails.getUsername()).orElseThrow();
+        if(actor.getRole()==Role.ADMISSION)throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Use Admission Finance.");
         String targetStudent = actor.getRole() == Role.STUDENT || studentId == null || studentId.isBlank()
                 ? actor.getUsername()
                 : studentId.trim();
@@ -374,6 +380,7 @@ public class FinanceController {
             }
         } else {
             list = ledgerRepository.findAll();
+            if(user.getRole()==Role.ADMISSION)list=list.stream().filter(l->"ADMISSION REGISTRATION FEE".equals(l.getFeeHead())).toList();
         }
         boolean allY = academicYear == null || academicYear.isBlank() || "All Years".equalsIgnoreCase(academicYear.trim());
         boolean allS = semester == null || semester.isBlank() || "All Semesters".equalsIgnoreCase(semester.trim());
@@ -389,12 +396,18 @@ public class FinanceController {
     }
 
     @PostMapping("/fees/demand")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','FACULTY','ADMISSION')")
     public FeeLedger createDemand(@RequestBody FeeDemandRequest request, @AuthenticationPrincipal UserDetails userDetails) {
         sodService.assertPeriodOpen(ErpModule.FEES, "CURRENT");
-        String sem = (request.semester() == null || request.semester().isBlank())
-                ? "2026-27 ODD"
-                : request.semester().trim().toUpperCase();
+        if(request==null || request.studentId()==null || request.feeHead()==null || request.feeHead().isBlank()
+            || request.amount()==null || !Double.isFinite(request.amount()) || request.amount()<=0
+            || request.semester()==null || request.semester().isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Student ID, fee head, term and a positive amount are required.");
+        String sem=request.semester().trim().toUpperCase(Locale.ROOT);
+        if(termService!=null) termService.require(sem);
+        var target=studentRepository.findByInstitutionalId(request.studentId()).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Student record not found."));
+        var actor=userRepository.findByUsername(userDetails.getUsername()).orElseThrow();
+        if(!actor.isActive() || actor.isSuspended() || actor.getRole()!=Role.ADMIN&&(institutionService==null||!institutionService.managesFinanceDepartment(actor,target.getBranch()))) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Finance responsibility outside authorized department.");
         FeeLedger saved = ledgerRepository.save(FeeLedger.builder()
                 .studentId(request.studentId())
                 .feeHead(request.feeHead())
@@ -410,7 +423,7 @@ public class FinanceController {
     }
 
     @PostMapping("/fees/{id}/pay")
-    @PreAuthorize("hasAnyRole('STUDENT', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','FACULTY','ADMISSION')")
     @Transactional
     public FeeLedger payFee(
             @PathVariable Long id,
@@ -420,14 +433,23 @@ public class FinanceController {
         sodService.assertPeriodOpen(ErpModule.FEES, "CURRENT");
         FeeLedger ledger = ledgerRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Fee record not found."));
+        var actor=userRepository.findByUsername(userDetails.getUsername()).orElseThrow();
+        var target=studentRepository.findByInstitutionalId(ledger.getStudentId()).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Student not found."));
+        if(!actor.isActive() || actor.isSuspended() || actor.getRole()!=Role.ADMIN&&(institutionService==null||!institutionService.managesFinanceDepartment(actor,target.getBranch()))) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Finance responsibility outside authorized department.");
+        if(request==null || request.amount()==null || !Double.isFinite(request.amount()) ||
+            request.amount()<=0 || request.amount()>ledger.getAmount()-ledger.getPaidAmount() ||
+            request.receiptReference()==null || request.receiptReference().isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Enter the verified offline receipt reference and an amount within the outstanding balance.");
         double newPaid = ledger.getPaidAmount() + request.amount();
         ledger.setPaidAmount(Math.min(ledger.getAmount(), newPaid));
         ledger.setStatus(ledger.getPaidAmount() >= ledger.getAmount() ? "PAID" : "PARTIAL");
-        ledger.setReceiptNo("RCP-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
+        ledger.setReceiptNo(request.receiptReference().trim());
         ledger.setCollectedBy(userDetails.getUsername());
         FeeLedger saved = ledgerRepository.save(ledger);
 
         syncStudentFeeDue(ledger.getStudentId());
+        auditService.record(actor.getUsername(),actor.getRole().name(),ErpModule.FEES,"FeeLedger",String.valueOf(id),
+            "RECORD_OFFLINE_PAYMENT","INFO","Recorded verified offline receipt",null,ledger.getStatus());
         eventBusService.publish(DomainEventType.FEE_PAYMENT_RECEIVED, ErpModule.FEES,
                 "STUDENT_RECORDS,EXAMINATION", ledger.getReceiptNo(),
                 "{\"studentId\":\"" + ledger.getStudentId() + "\",\"paid\":" + request.amount() + "}");
@@ -529,7 +551,7 @@ public class FinanceController {
     }
 
     public record FeeDemandRequest(String studentId, String feeHead, Double amount, String semester) {}
-    public record FeePayRequest(Double amount) {}
+    public record FeePayRequest(Double amount,String receiptReference) {}
     public record WaiverApplyRequest(Long ledgerId, Double waiverAmount, String reason) {}
     public record FeeStructureResponse(
             String studentId,

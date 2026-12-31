@@ -1,0 +1,60 @@
+# KLU ERP: integrated academic lifecycle upgrade
+
+This is an upgrade of the existing repository, not an unrelated mock-up. Base commit: `5628be7e77415165baea7ffd102a847d173a183d`. The original remote was not changed. Both complete supplied specifications are retained under `docs/workflow-spec.md` and `docs/role-navbar-spec.md`.
+
+## Implemented in this increment
+
+- Persistent `AcademicTerm` with dates, credit limits and a guarded lifecycle. Admin's Academic Lifecycle page can create a term, publish offerings, allocate sections and faculty, assign an individual advisor, and advance the term.
+- Registration verifies active student and assigned, same-department faculty advisor. A term-specific fee demand must exist; outstanding balance must be zero. The term registration window and per-student authorization must both be open. No arbitrary courses or sections can be fabricated via a request. Enrollment credit limit, capacity and time overlap are checked; section locking protects approval against concurrent capacity changes.
+- Student submits a draft for review, faculty returns with a required reason or confirms it, then the existing enrollment/course, timetable, audit, event outbox and in-app notification mechanisms synchronize. Approved registrations are distinct from submitted drafts.
+- Attendance and marks write operations are restricted to confirmed course assignments and the correct lifecycle stage. Marks are validated, CSV imports remain drafts, verification requires another actor, publishing requires verified marks, and published results update CGPA. Student mark APIs hide drafts. Lifecycle cannot advance to result processing/publication while confirmed enrollment records are missing marks or published results.
+- Added scope checks to student records, registration endpoints and timetable access. Student credential hashes are excluded from general entity JSON. Disabled/locked accounts cannot continue using a JWT. The insecure default admin bootstrap was disabled; local setup requires a chosen password.
+- Fee demand creation requires a configured term and valid student. Students cannot directly set a ledger paid; the offline payment endpoint is admin-only and needs a receipt reference. The simulated payment gateway is restricted to explicit local-preview configuration. No real payments were initiated.
+- Existing admission, hostel, library, transportation, HR, service tickets, no-dues, placement, LMS, workflows, Razorpay integration, access packages, Gateway and Eureka code is retained, not represented as newly completed or independently verified in the upgraded lifecycle.
+
+## Scope still open before real campus deployment
+
+| Requirement group | Status / remaining work |
+| --- | --- |
+| 31-role hierarchy and combined role permissions | Existing 5 principal roles and duty tags remain. Dean/HOD/finance/exam/registrar/parent/alumni etc. must receive dedicated scoped roles and action-level ACLs; do not impersonate them as admin. |
+| Full university hierarchy | Need campus, school, programme, regulation, batch, section and curriculum master entities linked to each term and enrollment, configurable department data, prerequisites, electives and historical promotion. |
+| Admissions to graduation | Existing admission path retained; needs real integration with term fee demands, programme mapping, documents, enrollment and progression; degree eligibility/certificates still require completion. |
+| Examination cycle | Course-level attendance and result publication integrated; detailed exam slots, hall ticket and condonation per course/term, assessment breakdown, revaluation/backlogs, grading policies and promotion require further integration. |
+| Finance & payments | Existing ledger and payment code retained; dedicated finance roles, dual-control refunds/waivers, accounts reconciliation and actual gateway sandbox credentials require validation. |
+| Hostel, library, transport, facilities, registrar, HR, counselling, career, clubs and placement | Existing modules retained. Both supplied specs enumerate additional specialized workflows, scoped role APIs and dashboard dependencies still to be implemented/verified. |
+| Governance & reporting | Account/profile and audit mechanisms exist. Fine-grained field permissions, migration strategy, backup/restore exercises, full report permissions, accessibility, security review, concurrency and load testing not complete. |
+| Deployment | Local Java + H2 preview, existing MySQL and gateway/service architecture retained. No production or university data, live payment credentials, public deployment or official university affiliation. |
+
+Do not operate this build with actual student records or financial transactions before production-grade review and the remaining requirements are completed.
+
+## Verification performed (2026-12-30 IST)
+
+- Backend: Maven package with Java 17, **36 tests passed, zero failures/errors**.
+- Frontend: Node tests **2 passed**, production Vite bundle built successfully.
+- HTTP integration smoke: isolated H2 database and real Spring Boot process; admin/student/two faculty logins, lifecycle transition guard, offering and section assignment, unassigned-faculty rejection, missing/unpaid fee gate, student payment bypass rejection, admin offline test receipt, student registration, rejection with reason and resubmission, advisor approval, timetable sync, assigned attendance entry, unassigned attendance/mark rejection, draft results hidden, verify-before-publish gate, published results visible. Passed.
+- Cloud browser: original homepage rendered, admin sign-in succeeded, navigation to Academic Lifecycle worked. Created a fictional term, advanced stages, published a fictional course, observed backend rejection of authorization without faculty allocation, reloaded and verified the course and term persisted in the preview session. Full visual testing of every preexisting page and newly requested role was not performed.
+- Reproduce the HTTP smoke test with a fresh isolated local-preview database and `KLU_ERP_ADMIN_PASSWORD`; run `python scripts/smoke-academic.py`. Never point it at actual campus data.
+
+## Second increment: governance, assignments and quizzes
+
+- Added persistent organization hierarchy with node validation and scoped responsibility assignments for Dean, HOD, Programme Coordinator, Academic Coordinator, Finance Officer and Exam Controller. The respective academic, finance and exam operations enforce scope; additional specialized roles and all field-level ACLs remain incomplete.
+- Added real section-scoped assignment creation, faculty draft/publish, student text or HTTPS link submission, faculty grading with bounds checking and feedback, and durable assignment assessment rows in Student Results. The assignment grade ledger is distinct from exam marks and CGPA; configurable weighting, binary file attachments and final aggregate grading remain open.
+- Added section-scoped quiz authoring, publishing, enrolled-student attempt, server-side scoring and duplicate-attempt prevention, with private answer keys and visible attempt history.
+- Resolved admissions list exception, frontend direct-route privilege display, misrouted Quiz page, fee-demand term selector and misleading pending-registration wording. New assignment, quiz and institution workspaces have responsive styling.
+- Tests: **36 backend tests, 3 frontend tests**, successful production Java and Vite builds; isolated authenticated HTTP integration passed for institution authorization, fee and registration gates, timetable, attendance, assignment publishing/submission/grading/result sync, quiz/scoring, exam verification and publication. Browser observations are detailed in BROWSER-QA.md; assignment marks and feedback visible in both Student Assignments and Student Results, quiz score visible and unauthorized admin UI blocked.
+- Additional remaining items: full 31-role specification, all navbar controls and campus-service workflows, production MySQL/Gateway validation, accessibility and production security review. No public deployment or GitHub push was made. Test data is not included in the downloadable project.
+
+## Third increment: role navigation, admission workflow and visual polish
+
+- Portal Home, sidebar, nested links, quick actions, profile sections and module search now use explicit role/permission-aware routes. Admission uses its own dashboard, applications, verification, finance and enrollment screens rather than unrelated semester-fee/student-service tools. Denied and unknown deep links show an access-restricted state. Roles without a working dedicated page do not receive generic placeholder links merely because another module is in their package.
+- Admission submission creates a persistent APPLIED record; explicit manual identity/academic/eligibility review and evidence note are required to verify it. A different authorized officer records positive merit rank, then an admission fee order can be generated/resumed. Captured exact registration fee unlocks separate enrollment confirmation, which creates student/account/profile, rebinds fee and receipt, and issues single-use student activation. Legacy enrollment endpoints now use the same guarded service. The admission registration/finance APIs reject premature actions and unrelated general finance records.
+- Public project homepage was redesigned with concise institutional content, functional links, accessible responsive sections and Framer Motion transitions. Existing two-column logo/sign-in architecture and dark red palette were retained, with quieter local texture, orbit lighting, focus treatment and reduced-motion support. Unnecessary jargon removed from those screens and targeted role-specific navigation/workspaces.
+- Backend Maven package: **36 tests passed**; Frontend Node tests: **5 passed**; production Vite build succeeded. Authenticated HTTP smoke passed both the V2 regression and V3 admission application → review → independent approval → test-gateway capture → ID/ledger sync → one-time onboarding (no real payment or email). See ROLE-ACTION-TEST-MATRIX.md for scope, data and remaining items.
+
+Not completed: comprehensive 31-role mapping, document upload and individual verification/correction lanes, programme seat reservation, waitlist, cancellation/refund reconciliation, batch and term allocation from admission, every pre-existing campus section, production security testing and real MySQL/payment deployment. The existing V2 and earlier functionality remains available in source; the checked-in GitHub remote was not changed.
+
+## Populated V3 demonstration
+
+The isolated database snapshot includes exactly 28 fictional login accounts (one administrator, one admission officer, one warden, five faculty, and twenty students). The five faculty accounts have six scoped institutional responsibilities. The HTTP test authenticated all accounts, created five faculty-owned courses with course-specific details, published and allocated five sections, generated twenty synthetic tuition demands and recorded twenty test receipts. Twenty students each successfully registered for two courses; adviser approvals were reflected in all twenty timetables. Forty confirmed registrations are preserved for the new demo term, which reached CLASSES_ACTIVE. Five new assignments were authored, published, submitted and graded; the grades appeared in student results. Five attendance examples, a warden-approved gate pass, a resolved maintenance request and a library book were also saved and verified. Historical synthetic records exercise the previous academic/admission lifecycle. The H2 snapshot was independently queried after shutdown for account count, registration, payment, course, submission and gate-pass records. All demo payments are simulated.
+
+The downloadable demo is intentionally scoped to five implemented login roles and six organizational responsibilities. It does not claim full 31-role implementation or exhaustive validation of every existing control.

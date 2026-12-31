@@ -8,6 +8,7 @@ const MUTATION_ACTIONS = new Set(['CREATE', 'EDIT', 'UPLOAD', 'DELETE', 'APPROVE
 const RbacContext = createContext({
   rbac: null,
   loading: false,
+  error: null,
   refreshRbac: async () => {},
   clearRbac: () => {},
   can: () => false,
@@ -30,9 +31,11 @@ const RbacContext = createContext({
 export const RbacProvider = ({ children }) => {
   const [rbac, setRbac] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [error,setError]=useState(null);
 
   const clearRbac = useCallback(() => {
     setRbac(null);
+    setError(null);
   }, []);
 
   const refreshRbac = useCallback(async () => {
@@ -42,11 +45,13 @@ export const RbacProvider = ({ children }) => {
       return;
     }
     setLoading(true);
+    setError(null);
     try {
       const profile = await apiFetch('/api/rbac/me');
       setRbac(profile);
-    } catch {
+    } catch(err) {
       setRbac(null);
+      setError(err?.message||"Unable to load your authorized access.");
     } finally {
       setLoading(false);
     }
@@ -85,6 +90,7 @@ export const RbacProvider = ({ children }) => {
       value={{
         rbac,
         loading,
+        error,
         refreshRbac,
         clearRbac,
         can,

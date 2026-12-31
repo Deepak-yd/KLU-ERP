@@ -52,6 +52,9 @@ public class RazorpayService {
     @Value("${razorpay.webhook.secret:nexus_webhook_secret_2026}")
     private String webhookSecret;
 
+    @Value("${app.payment.stub-enabled:false}")
+    private boolean stubEnabled;
+
     public RazorpayService(
             FeeLedgerRepository ledgerRepository,
             PaymentTransactionRepository txRepository,
@@ -73,7 +76,14 @@ public class RazorpayService {
     }
 
     public boolean isDevStubMode() {
-        return keyId != null && keyId.startsWith("rzp_test_NexusErp");
+        return stubEnabled && keyId != null && keyId.startsWith("rzp_test_NexusErp");
+    }
+
+    private void assertGatewayConfigured() {
+        if (isDevStubMode()) return;
+        if (keyId==null || keyId.isBlank() || keyId.startsWith("rzp_test_NexusErp") || keySecret==null ||
+            keySecret.isBlank() || keySecret.equals("nexus_razorpay_test_secret_key_2026"))
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Payment gateway is not configured.");
     }
 
     @Transactional
@@ -88,11 +98,14 @@ public class RazorpayService {
             String prefillNameOverride,
             String prefillEmailOverride
     ) {
+        assertGatewayConfigured();
         User actor = assertActorNotSuspended(actorUsername);
         sodService.assertPeriodOpen(ErpModule.FEES, "CURRENT");
         FeeLedger demand = ledgerRepository.findById(demandId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Fee demand not found."));
 
+        if(actor!=null&&actor.getRole()==Role.ADMISSION&&!("ADMISSION REGISTRATION FEE".equals(demand.getFeeHead())&&demand.getStudentId().startsWith("ADM-APP-")))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Admission officers may only collect approved admission registration fees.");
         if (actor != null && actor.getRole() == Role.STUDENT
                 && !actor.getUsername().equalsIgnoreCase(demand.getStudentId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Students can only initiate payment for their own fee demands.");
@@ -201,15 +214,13 @@ public class RazorpayService {
             String signature,
             String actorUsername
     ) {
+        assertGatewayConfigured();
         User actor = assertActorNotSuspended(actorUsername);
         sodService.assertPeriodOpen(ErpModule.FEES, "CURRENT");
         PaymentTransaction tx = txRepository.findByRazorpayOrderId(orderId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Razorpay order not found."));
 
-        if (actor != null && actor.getRole() == Role.STUDENT
-                && !actor.getUsername().equalsIgnoreCase(tx.getStudentUsername())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Students can only verify payments belonging to their own account.");
-        }
+        assertTransactionAccess(actor,tx);
 
         if ("CAPTURED".equals(tx.getStatus())) {
             return tx;
@@ -230,8 +241,10 @@ public class RazorpayService {
 
     @Transactional
     public PaymentTransaction recordFailure(String orderId, String reason, String actorUsername) {
+        User actor=assertActorNotSuspended(actorUsername);
         PaymentTransaction tx = txRepository.findByRazorpayOrderId(orderId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Razorpay order not found."));
+        assertTransactionAccess(actor,tx);
         if ("CAPTURED".equals(tx.getStatus())) {
             return tx;
         }
@@ -249,9 +262,7 @@ public class RazorpayService {
                 .filter(t -> receiptNo.equalsIgnoreCase(t.getReceiptNo()))
                 .findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Receipt not found."));
-        if (actor.getRole() == Role.STUDENT && !actor.getUsername().equalsIgnoreCase(tx.getStudentUsername())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied to this payment receipt.");
-        }
+        assertTransactionAccess(actor,tx);
         return tx;
     }
 
@@ -264,6 +275,9 @@ public class RazorpayService {
 
     @Transactional
     public PaymentTransaction handleWebhook(String rawPayload, String webhookSignature) {
+        assertGatewayConfigured();
+        if(!isDevStubMode() && (webhookSecret==null || webhookSecret.isBlank() || webhookSecret.equals("nexus_webhook_secret_2026")))
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Payment webhook is not configured.");
         String expected = hmacSha256(rawPayload, webhookSecret);
         if (!MessageDigest.isEqual(
                 expected.getBytes(StandardCharsets.UTF_8),
@@ -354,7 +368,18 @@ public class RazorpayService {
         if (user.getRole() == Role.STUDENT) {
             return txRepository.findByStudentUsernameOrderByCreatedAtDesc(user.getUsername());
         }
+        if(user.getRole()==Role.ADMISSION)
+            return txRepository.findAllByOrderByCreatedAtDesc().stream().filter(t->"ADMISSION REGISTRATION FEE".equals(t.getFeeHead())).toList();
+        if(user.getRole()!=Role.ADMIN)throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Payment transactions require finance authorization.");
         return txRepository.findAllByOrderByCreatedAtDesc();
+    }
+
+    private void assertTransactionAccess(User actor,PaymentTransaction tx){
+        if(actor==null)return;
+        if(actor.getRole()==Role.ADMIN)return;
+        if(actor.getRole()==Role.ADMISSION&&"ADMISSION REGISTRATION FEE".equals(tx.getFeeHead()))return;
+        if(actor.getRole()==Role.STUDENT&&actor.getUsername().equalsIgnoreCase(tx.getStudentUsername()))return;
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Access denied to this payment transaction.");
     }
 
     @Transactional(readOnly = true)
@@ -484,6 +509,14 @@ public class RazorpayService {
             String gstReceiptUrl,
             String updatedAt
     ) {}
+
+    @Transactional(readOnly=true)
+    public CreateOrderResult describeOrder(String orderId,String name,String email){
+        assertGatewayConfigured();
+        PaymentTransaction tx=txRepository.findByRazorpayOrderId(orderId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Payment order not found."));
+        if(!List.of("CREATED","FAILED").contains(tx.getStatus()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Order is not pending checkout; verify capture and finalize instead.");
+        return new CreateOrderResult(tx.getId(),keyId,isDevStubMode(),tx.getRazorpayOrderId(),tx.getAmountPaise(),tx.getCurrency(),tx.getReceiptNo(),tx.getDemandId(),tx.getFeeHead(),name,email);
+    }
 
     public record CreateOrderResult(
             Long transactionId,
