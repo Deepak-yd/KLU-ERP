@@ -858,48 +858,6 @@ html[data-theme='light'] .portal-root .erp-header-icon[aria-expanded='true'] { b
   .portal-root .erp-header-search-content { background:var(--header-popover); box-shadow:0 8px 22px rgb(0 0 0/.16); }
 }
 
-/* Information cards size to their own content instead of inheriting the tallest
-   neighbour. This deliberately targets card grids, not arbitrary grid layouts,
-   media previews, conversations, quiz screens, tables or scroll containers. */
-.portal-root main .grid:has(> :is(.liquid-glass-card,.spatial-surface)),
-.portal-root main .grid:has(> a > :is(.liquid-glass-card,.spatial-surface)),
-.portal-root main .grid:has(> :is(div,section,article)[class*='rounded'][class*='border'][class*='bg-white/']) {
-  align-items:start;
-  grid-auto-rows:auto;
-}
-.portal-root main .grid > :is(.liquid-glass-card,.spatial-surface),
-.portal-root main .grid > a:has(> :is(.liquid-glass-card,.spatial-surface)) {
-  min-width:0;
-  align-self:start;
-}
-.portal-root main .grid > :is(.liquid-glass-card,.spatial-surface).h-full,
-.portal-root main .grid > a.h-full:has(> :is(.liquid-glass-card,.spatial-surface)),
-.portal-root main .grid > a > :is(.liquid-glass-card,.spatial-surface).h-full {
-  height:auto;
-}
-.portal-root main .liquid-glass-card.h-full.flex.flex-col {
-  min-height:0;
-  height:auto;
-  justify-content:flex-start;
-}
-.portal-root main .liquid-glass-card[class~='min-h-[138px]'] { min-height:0; }
-.portal-root main .liquid-glass-card.h-full.flex.flex-col > div:last-child > p.truncate {
-  white-space:normal;
-  overflow-wrap:anywhere;
-}
-.portal-root main .liquid-glass-card .grid:has(> a[class*='rounded'][class*='border']) { align-items:start; }
-/* An empty chart needs only its message; populated plots keep the explicit
-   310px render area required by Recharts ResponsiveContainer. */
-.portal-root main .liquid-glass-card [class~='h-[310px]']:has(> [class~='min-h-[220px]']) {
-  height:auto;
-}
-.portal-root main .liquid-glass-card [class~='h-[310px]'] > [class~='min-h-[220px]'] {
-  height:auto;
-  min-height:0;
-  padding-top:1rem;
-  padding-bottom:1rem;
-}
-
 /* Keep a real, compiled optical filter on the sign-in page. Declaration order
    matters because the stylesheet optimizer otherwise drops the standard form. */
 .login-polish:has(.login-card-polish) :is(.login-card-polish,.login-logo-panel) {
@@ -918,4 +876,52 @@ html[data-theme='light'] .portal-root .erp-header-icon[aria-expanded='true'] { b
     -webkit-backdrop-filter:none;
     backdrop-filter:none;
   }
+}
+
+
+/* Restore the earlier rich dark visual palette with opaque, non-refractive
+   surfaces. The old colour composition and radii remain; true optical glass
+   stays exclusive to the sign-in screen. */
+html[data-theme='dark'] .portal-root.erp-ambient-canvas {
+  background-color:#0b111e;
+  background-image:
+    radial-gradient(ellipse 55% 80% at -7% 5%, rgb(var(--accent-rgb,239 68 68)/.25),transparent 74%),
+    radial-gradient(ellipse 58% 58% at 108% 77%,rgb(53 74 133/.35),transparent 72%),
+    radial-gradient(ellipse 55% 35% at 59% -10%,rgb(90 123 155/.19),transparent 75%),
+    linear-gradient(150deg,#111724,#090d17 52%,#13192c);
+  color:#e4eaf3;
+}
+html[data-theme='dark'] .portal-root .portal-sidebar {
+  background:linear-gradient(145deg,#2a2330 0%,#171b29 43%,#101522 82%) !important;
+  border-color:rgb(255 255 255/.16);
+  box-shadow:0 18px 42px -20px rgb(0 0 0/.48);
+}
+html[data-theme='dark'] .portal-root > .relative.z-10 > main {
+  background:linear-gradient(145deg,#28232e 0%,#161925 34%,#111725 72%,#171d2f) !important;
+  border-color:rgb(255 255 255/.16);
+  box-shadow:0 18px 42px -20px rgb(0 0 0/.48);
+}
+html[data-theme='dark'] .portal-root .portal-header,
+html[data-theme='dark'] .portal-root .erp-glass-header {
+  background:linear-gradient(130deg,#342a35,#232432 47%,#171d2a) !important;
+  border-bottom-color:rgb(255 255 255/.13);
+  --header-fg:#edf2fa;
+  --header-muted:#a7b4c8;
+  --header-line:#434553;
+  --header-control:#2b303e;
+  --header-popover:#1b2230;
+}
+html[data-theme='dark'] .portal-root :is(.liquid-glass-card,.spatial-surface,.glass-morphism,.glossy-panel),
+html[data-theme='dark'] .portal-root :is(div,section,article):is(.rounded-3xl,.rounded-\[2rem\])[class*='bg-white/'][class*='border']:not(.fixed) {
+  background:linear-gradient(145deg,#302b35,#202430 58%,#22283a) !important;
+  border-color:rgb(255 255 255/.15);
+  box-shadow:0 8px 22px -10px rgb(0 0 0/.38);
+}
+html[data-theme='dark'] .portal-root .liquid-glass-card:hover {
+  border-color:rgb(255 255 255/.24);
+  box-shadow:0 9px 25px -12px rgb(0 0 0/.48);
+}
+html[data-theme='dark'] .portal-root .erp-header-avatar {
+  background-color:#40313e;
+  border-color:#665065;
 }
