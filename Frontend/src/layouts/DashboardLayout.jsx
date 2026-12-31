@@ -119,7 +119,7 @@ const DashboardLayout = () => {
           { path: '/portal/student-records?section=fee-verification', label: 'Student Fee Verification' },
           { path: '/portal/student-records?section=list', label: 'Student List' },
           { path: '/portal/student-records?section=profile', label: 'Student Profile' },
-          { path: '/portal/student-records?section=timetable', label: 'Student Timetable' },
+          { path: '/portal/student-records?section=hostel', label: 'View Hostel Details' }, { path: '/portal/student-records?section=timetable', label: 'Student Timetable' },
         ],
       });
     }
