@@ -20,6 +20,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -158,6 +159,10 @@ public class CampusServicesController {
     @PreAuthorize("isAuthenticated()")
     @RequirePermission(module = ErpModule.HOSTEL, action = PermissionAction.CREATE)
     public HostelGatePass requestGatePass(@RequestBody GatePassRequest request, @AuthenticationPrincipal UserDetails userDetails) {
+        User student = userRepository.findByUsername(userDetails.getUsername()).orElseThrow();
+        if (student.getRole() != Role.STUDENT) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a student can request their own gate pass.");
+        if (request.hostelBlock() == null || request.hostelBlock().isBlank() || request.roomNo() == null || request.roomNo().isBlank() || request.reason() == null || request.reason().isBlank() || request.reason().length() > 500) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Hostel, room and reason are required.");
+        if (request.outTime() == null || request.expectedReturn() == null || !request.expectedReturn().isAfter(request.outTime()) || request.outTime().isBefore(LocalDateTime.now(java.time.ZoneId.of("Asia/Kolkata")))) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select a future departure and later return time.");
         return gatePassRepository.save(HostelGatePass.builder()
                 .studentUsername(userDetails.getUsername())
                 .hostelBlock(request.hostelBlock())
@@ -172,10 +177,12 @@ public class CampusServicesController {
     @PostMapping("/hostel/gate-passes/{id}/approve")
     @PreAuthorize("isAuthenticated()")
     @RequirePermission(module = ErpModule.HOSTEL, action = PermissionAction.APPROVE)
+    @Transactional
     public HostelGatePass approveGatePass(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
         var actor = userRepository.findByUsername(userDetails.getUsername()).orElseThrow();
-        HostelGatePass pass = gatePassRepository.findById(id)
+        HostelGatePass pass = gatePassRepository.lockById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Gate pass not found."));
+        requireStatus(pass.getStatus(), "REQUESTED", "Gate pass has already been reviewed.");
         pass.setStatus("WARDEN_APPROVED");
         pass.setWardenApprovedBy(actor.getUsername());
         pass.setQrCode("GP-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
@@ -187,11 +194,14 @@ public class CampusServicesController {
     @PostMapping("/hostel/gate-passes/{id}/reject")
     @PreAuthorize("isAuthenticated()")
     @RequirePermission(module = ErpModule.HOSTEL, action = PermissionAction.APPROVE)
+    @Transactional
     public HostelGatePass rejectGatePass(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
         var actor = userRepository.findByUsername(userDetails.getUsername()).orElseThrow();
-        HostelGatePass pass = gatePassRepository.findById(id)
+        HostelGatePass pass = gatePassRepository.lockById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Gate pass not found."));
+        requireStatus(pass.getStatus(), "REQUESTED", "Gate pass has already been reviewed.");
         pass.setStatus("REJECTED");
+        pass.setQrCode(null);
         pass.setWardenApprovedBy(actor.getUsername());
         return gatePassRepository.save(pass);
     }
@@ -199,19 +209,24 @@ public class CampusServicesController {
     @DeleteMapping("/hostel/gate-passes/{id}")
     @PreAuthorize("isAuthenticated()")
     @RequirePermission(module = ErpModule.HOSTEL, action = PermissionAction.DELETE)
+    @Transactional
     public void deleteGatePass(@PathVariable Long id) {
-        gatePassRepository.deleteById(id);
+        HostelGatePass pass = gatePassRepository.lockById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Gate pass not found."));
+        requireStatus(pass.getStatus(), "REQUESTED", "Reviewed gate passes must be retained for audit.");
+        gatePassRepository.delete(pass);
     }
 
     @GetMapping("/procurement/indents")
-    @PreAuthorize("isAuthenticated()")
-    public List<ProcurementIndent> listIndents() {
-        return indentRepository.findAll();
+    @PreAuthorize("hasAnyRole('ADMIN', 'FACULTY', 'WARDEN')")
+    public List<ProcurementIndent> listIndents(@AuthenticationPrincipal UserDetails principal) {
+        User actor = userRepository.findByUsername(principal.getUsername()).orElseThrow();
+        return actor.getRole() == Role.ADMIN ? indentRepository.findAll() : indentRepository.findByRequestedBy(actor.getUsername());
     }
 
     @PostMapping("/procurement/indents")
     @PreAuthorize("hasAnyRole('ADMIN', 'FACULTY', 'WARDEN')")
     public ProcurementIndent createIndent(@RequestBody IndentRequest request, @AuthenticationPrincipal UserDetails userDetails) {
+        if (request.itemName() == null || request.itemName().isBlank() || request.itemName().length() > 255 || request.quantity() <= 0 || request.estimatedCost() == null || !Double.isFinite(request.estimatedCost()) || request.estimatedCost() <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Item, positive quantity and positive cost are required.");
         return indentRepository.save(ProcurementIndent.builder()
                 .requestedBy(userDetails.getUsername())
                 .itemName(request.itemName())
@@ -224,9 +239,12 @@ public class CampusServicesController {
 
     @PostMapping("/procurement/indents/{id}/issue-po")
     @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
     public ProcurementIndent issuePo(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
-        ProcurementIndent indent = indentRepository.findById(id)
+        ProcurementIndent indent = indentRepository.lockById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Indent not found."));
+        requireStatus(indent.getStatus(), "INDENTED", "Only an open indent may receive a PO.");
+        if (indent.getRequestedBy().equalsIgnoreCase(userDetails.getUsername())) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The requester cannot issue their own purchase order.");
         indent.setStatus("PO_ISSUED");
         indent.setPoIssuedBy(userDetails.getUsername());
         return indentRepository.save(indent);
@@ -234,9 +252,11 @@ public class CampusServicesController {
 
     @PostMapping("/procurement/indents/{id}/grn")
     @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
     public ProcurementIndent acceptGrn(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
-        ProcurementIndent indent = indentRepository.findById(id)
+        ProcurementIndent indent = indentRepository.lockById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Indent not found."));
+        requireStatus(indent.getStatus(), "PO_ISSUED", "A purchase order must be issued before goods receipt.");
         indent.setStatus("GRN_ACCEPTED");
         indent.setGrnReceivedBy(userDetails.getUsername());
         return indentRepository.save(indent);
@@ -244,13 +264,17 @@ public class CampusServicesController {
 
     @GetMapping("/maintenance/tickets")
     @PreAuthorize("isAuthenticated()")
-    public List<MaintenanceTicket> listTickets() {
-        return ticketRepository.findAll();
+    @RequirePermission(module = ErpModule.INFRASTRUCTURE, action = PermissionAction.VIEW)
+    public List<MaintenanceTicket> listTickets(@AuthenticationPrincipal UserDetails principal) {
+        User actor = userRepository.findByUsername(principal.getUsername()).orElseThrow();
+        return permissionService.hasPermission(actor, ErpModule.INFRASTRUCTURE, PermissionAction.APPROVE) || permissionService.hasPermission(actor, ErpModule.INFRASTRUCTURE, PermissionAction.EDIT) ? ticketRepository.findAll() : ticketRepository.findByRaisedBy(actor.getUsername());
     }
 
     @PostMapping("/maintenance/tickets")
     @PreAuthorize("isAuthenticated()")
+    @RequirePermission(module = ErpModule.INFRASTRUCTURE, action = PermissionAction.CREATE)
     public MaintenanceTicket raiseTicket(@RequestBody TicketRequest request, @AuthenticationPrincipal UserDetails userDetails) {
+        if (request.location() == null || request.location().isBlank() || request.location().length() > 255 || request.issue() == null || request.issue().isBlank() || request.issue().length() > 500 || (request.priority() != null && !List.of("LOW", "MEDIUM", "HIGH").contains(request.priority()))) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Location, issue and a valid priority are required.");
         return ticketRepository.save(MaintenanceTicket.builder()
                 .raisedBy(userDetails.getUsername())
                 .location(request.location())
@@ -263,17 +287,23 @@ public class CampusServicesController {
 
     @PostMapping("/maintenance/tickets/{id}/resolve")
     @PreAuthorize("isAuthenticated()")
+    @Transactional
     public MaintenanceTicket resolveTicket(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
         User actor = userRepository.findByUsername(userDetails.getUsername()).orElseThrow();
         if (!permissionService.hasPermission(actor, ErpModule.INFRASTRUCTURE, PermissionAction.APPROVE)
                 && !permissionService.hasPermission(actor, ErpModule.INFRASTRUCTURE, PermissionAction.EDIT)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized to resolve tickets.");
         }
-        MaintenanceTicket ticket = ticketRepository.findById(id)
+        MaintenanceTicket ticket = ticketRepository.lockById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found."));
+        if (!List.of("OPEN", "ASSIGNED").contains(ticket.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Ticket is already resolved or closed.");
         ticket.setStatus("RESOLVED");
         ticket.setAssignedTo(userDetails.getUsername());
         return ticketRepository.save(ticket);
+    }
+
+    private static void requireStatus(String actual, String expected, String message) {
+        if (!expected.equals(actual)) throw new ResponseStatusException(HttpStatus.CONFLICT, message);
     }
 
     public record GatePassRequest(String hostelBlock, String roomNo, String reason, LocalDateTime outTime, LocalDateTime expectedReturn) {}
