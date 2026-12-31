@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Check, Menu, Moon, Palette, Search, Sun, X } from 'lucide-react';
 import { ACCENT_OPTIONS, useTheme } from '../../context/ThemeContext.jsx';
 import NotificationPopover from './NotificationPopover.jsx';
+import logo from '../../picture/logo.png';
 import { navigationDestinationKey } from '../../utils/routeAccess.js';
 
 const TopHeader = ({
@@ -34,6 +35,7 @@ const TopHeader = ({
 
   return (
     <header className="portal-header relative flex-shrink-0 border-b border-white/10 bg-white/[0.03] h-20 md:h-24 flex items-center justify-between px-4 md:px-10 z-20">
+      <div className="flex items-center gap-2 shrink-0">
       <button
         onClick={onToggleSidebar}
         className="p-3.5 bg-white/5 hover:bg-red-600 rounded-2xl border border-white/10"
@@ -41,6 +43,8 @@ const TopHeader = ({
       >
         {isSidebarOpen ? <X size={20} className="text-white" /> : <Menu size={20} className="text-white" />}
       </button>
+      <img src={logo} onError={e=>{if(!e.currentTarget.src.endsWith('/logo.png'))e.currentTarget.src='/logo.png';}} alt="KL University logo" className="md:hidden block h-9 w-9 shrink-0 object-contain" />
+      </div>
 
       <div className="flex items-center gap-4 md:gap-6">
         <div className="hidden xl:flex items-center gap-2">
