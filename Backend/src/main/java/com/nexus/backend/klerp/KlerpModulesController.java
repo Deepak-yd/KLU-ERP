@@ -56,6 +56,10 @@ public class KlerpModulesController {
     private final AuditService auditService;
     private final EventBusService eventBusService;
 
+    @Autowired
+    private com.nexus.backend.rbac.PermissionMatrixService permissionMatrixService;
+    private static final java.util.Set<String> ACTIVITY_MODULES=java.util.Set.of("CLUBS","CRT","CAREER_CHOICE");
+
     @Autowired(required = false)
     private ErpNotificationService notificationService;
 
@@ -189,6 +193,11 @@ public class KlerpModulesController {
     ) {
         User user = getCurrentUser(userDetails);
         String key = moduleKey.toUpperCase();
+        if ("INFRA_FEEDBACK".equals(key) && (!List.of(Role.STUDENT, Role.ADMIN, Role.WARDEN).contains(user.getRole()) || !permissionMatrixService.hasPermission(user,ErpModule.INFRASTRUCTURE,com.nexus.backend.model.PermissionAction.VIEW))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Infrastructure feedback is restricted.");
+        }
+        if (ACTIVITY_MODULES.contains(key) && (!List.of(Role.STUDENT,Role.ADMIN,Role.FACULTY).contains(user.getRole()) || !permissionMatrixService.hasPermission(user,ErpModule.STUDENT_SERVICES,com.nexus.backend.model.PermissionAction.VIEW))) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Activity records are restricted.");
+        if (ACTIVITY_MODULES.contains(key) && user.getRole()==Role.FACULTY) return entryRepository.findByModuleKeyOrderByCreatedAtDesc(key).stream().filter(row->sameDepartment(user,row.getOwnerUsername())).toList();
         if (user.getRole() == Role.STUDENT && !"TIMETABLE".equals(key)) {
             return entryRepository.findByModuleKeyAndOwnerUsernameOrderByCreatedAtDesc(key, user.getUsername());
         }
@@ -204,6 +213,26 @@ public class KlerpModulesController {
     ) {
         User user = getCurrentUser(userDetails);
         String key = moduleKey.toUpperCase();
+        if (ACTIVITY_MODULES.contains(key)) {
+            if (user.getRole()!=Role.STUDENT || !permissionMatrixService.hasPermission(user,ErpModule.STUDENT_SERVICES,com.nexus.backend.model.PermissionAction.CREATE)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Only authorized students can submit activity records.");
+            if(request.title()==null || request.title().isBlank() || request.title().length()>250 || request.metaValue()==null || request.metaValue().isBlank() || request.metaValue().length()>250 || request.details()==null || request.details().length()>2000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid activity record.");
+            if("CLUBS".equals(key)){
+                String meta=request.metaValue();
+                if(meta.startsWith("Register to Club ·")){
+                    Integer points=Map.of("KL Coding & AI Society",20,"Robotics & Embedded Makers",20,"NSS & Social Immersive Wing",25,"Literary & Debate Guild",15).get(request.title());
+                    if(points==null || !meta.equals("Register to Club · "+points+" SIL pts")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Select a valid club from the catalog.");
+                }else if(!List.of("Projects/Consultations","Fellowships/Internships","Trainings list","Club Events").contains(meta)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid activity type.");
+            }
+            if(!"CAREER_CHOICE".equals(key) && entryRepository.findByModuleKeyAndOwnerUsernameOrderByCreatedAtDesc(key,user.getUsername()).stream().anyMatch(row->row.getTitle().equalsIgnoreCase(request.title().trim())&&!"REJECTED".equals(row.getStatus()))) throw new ResponseStatusException(HttpStatus.CONFLICT,"A request for this activity already exists.");
+        }
+        if ("INFRA_FEEDBACK".equals(key)) {
+            if (user.getRole() != Role.STUDENT || !permissionMatrixService.hasPermission(user,ErpModule.INFRASTRUCTURE,com.nexus.backend.model.PermissionAction.CREATE)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only students submit infrastructure feedback.");
+            if (request.title() == null || request.title().isBlank() || request.title().length() > 150
+                    || request.details() == null || request.details().isBlank() || request.details().length() > 1000
+                    || request.metaValue() == null || !request.metaValue().matches("Rating: [1-5]/5")) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Valid facility, rating and feedback are required.");
+            }
+        }
         String titleUpper = request.title() == null ? "" : request.title().toUpperCase(Locale.ROOT);
         if ("REGISTRAR_OFFICE".equals(key)
                 && (titleUpper.contains("TRANSFER CERTIFICATE") || titleUpper.contains("TRANSCRIPT") || titleUpper.contains("MIGRATION"))) {
@@ -258,6 +287,17 @@ public class KlerpModulesController {
         User actor = getCurrentUser(userDetails);
         KlerpModuleEntry entry = entryRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Entry not found."));
+        if(ACTIVITY_MODULES.contains(entry.getModuleKey())){
+            if(!List.of(Role.ADMIN,Role.FACULTY).contains(actor.getRole()) || !permissionMatrixService.hasPermission(actor,ErpModule.STUDENT_SERVICES,com.nexus.backend.model.PermissionAction.EDIT) || actor.getRole()==Role.FACULTY&&!sameDepartment(actor,entry.getOwnerUsername())) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Activity review is restricted.");
+            if(!List.of("SUBMITTED","IN_REVIEW").contains(entry.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT,"Activity already reviewed.");
+            if(request.status()==null || !List.of("APPROVED","REJECTED").contains(request.status()) || request.handlerNotes()==null || request.handlerNotes().isBlank() || request.handlerNotes().length()>1000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"A valid decision and review notes are required.");
+        }
+        if ("INFRA_FEEDBACK".equals(entry.getModuleKey())) {
+            if (!List.of(Role.ADMIN, Role.WARDEN).contains(actor.getRole()) || !permissionMatrixService.hasPermission(actor,ErpModule.INFRASTRUCTURE,com.nexus.backend.model.PermissionAction.EDIT)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Infrastructure feedback review is restricted.");
+            if (!"SUBMITTED".equals(entry.getStatus()) && !"IN_REVIEW".equals(entry.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Feedback already handled.");
+            if (!"RESOLVED".equals(request.status()) || request.handlerNotes() == null || request.handlerNotes().isBlank()
+                    || request.handlerNotes().length() > 1000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Resolution notes are required.");
+        }
         entry.setStatus(request.status() == null ? "APPROVED" : request.status().toUpperCase());
         entry.setHandledBy(actor.getUsername());
         entry.setHandlerNotes(request.handlerNotes());
@@ -346,6 +386,9 @@ public class KlerpModulesController {
         return saved;
     }
 
+    private boolean sameDepartment(User actor,String owner){
+        return actor.getDepartment()!=null && !actor.getDepartment().isBlank() && userRepository.findByUsername(owner).map(u->actor.getDepartment().equalsIgnoreCase(u.getDepartment())).orElse(false);
+    }
     private User getCurrentUser(UserDetails userDetails) {
         return userRepository.findByUsername(userDetails.getUsername())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found."));

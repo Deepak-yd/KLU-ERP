@@ -178,8 +178,8 @@ public final class KlerpPortalCatalog {
             )),
             new KlerpMenuSection("HALLTICKET", "Hallticket", "EXAMINATION", "studentinfo/studentendexamresult/hallticket", List.of()),
             new KlerpMenuSection("INFRASTRUCTURE", "Infrastructure Related", "INFRASTRUCTURE", "infrastructure/infrastructuresoftwarelist/tab_index_student_view", List.of(
-                    new KlerpMenuSubItem("Infra Software List", "/portal/klerp/infra_software", "infrastructure/infrastructuresoftwarelist/tab_index_student_view"),
-                    new KlerpMenuSubItem("Submit FeedBack", "/portal/klerp/ticketing", "infrafeedback/feedback-infra-fac-response-info/index_input")
+                    new KlerpMenuSubItem("Infra Software List", "/portal/klerp/infra_software?tab=Infra+Software+List", "infrastructure/infrastructuresoftwarelist/tab_index_student_view"),
+                    new KlerpMenuSubItem("Submit FeedBack", "/portal/klerp/infra_software?tab=Submit+Feedback", "infrafeedback/feedback-infra-fac-response-info/index_input")
             )),
             new KlerpMenuSection("LIBRARY", "Library", "LIBRARY", "library/biblio/index", List.of(
                     new KlerpMenuSubItem("My Book Borrowings", "/portal/services/library", "library/borrowers/my_circulation_history"),
