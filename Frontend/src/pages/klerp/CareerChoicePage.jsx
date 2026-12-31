@@ -16,10 +16,14 @@ const CareerChoicePage = () => {
   const [choices, setChoices] = useState(DEFAULT_CHOICES);
   const [savedEntries, setSavedEntries] = useState([]);
   const [message, setMessage] = useState('');
+  const [error,setError]=useState(''),[saving,setSaving]=useState(false);
 
   const load = async () => {
-    const data = await apiFetch('/api/klerp/entries/CAREER_CHOICE').catch(() => []);
-    setSavedEntries(Array.isArray(data) ? data : []);
+    try { const data=await apiFetch('/api/klerp/entries/CAREER_CHOICE');const rows=Array.isArray(data)?data:[];setSavedEntries(rows);
+      const ranking=rows[0]?.metaValue?.split(' | ').map(item=>item.replace(/^\d+\.\s*/,''))||[];
+      if(ranking.length===DEFAULT_CHOICES.length&&new Set(ranking).size===DEFAULT_CHOICES.length&&ranking.every(c=>DEFAULT_CHOICES.includes(c)))setChoices(ranking);
+      setError('');
+    } catch(e){setError(e.message);}
   };
 
   useEffect(() => {
@@ -35,8 +39,8 @@ const CareerChoicePage = () => {
   };
 
   const savePriorities = async () => {
-    setMessage('');
-    await apiFetch('/api/klerp/entries/CAREER_CHOICE', {
+    setMessage('');setError('');setSaving(true);
+    try{await apiFetch('/api/klerp/entries/CAREER_CHOICE', {
       method: 'POST',
       body: JSON.stringify({
         title: `Priority 1: ${choices[0]}`,
@@ -46,6 +50,7 @@ const CareerChoicePage = () => {
     });
     setMessage('Career Choice priorities saved and shared with TPO.');
     await load();
+    }catch(e){setError(e.message);}finally{setSaving(false);}
   };
 
   return (
@@ -59,12 +64,14 @@ const CareerChoicePage = () => {
         <button
           type="button"
           onClick={savePriorities}
+          disabled={saving}
           className="rounded-xl bg-red-600 hover:bg-red-700 px-5 py-2.5 text-xs font-bold text-white"
         >
           Save Priority Order
         </button>
       </div>
 
+      {error&&<p role="alert" className="rounded-xl bg-red-500/10 p-3 text-red-300">{error}</p>}
       {message && (
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300 flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4" /> {message}

@@ -258,12 +258,12 @@ const MarkAttendance = () => {
                       Sec {sec.sectionCode} · {sec.slotCode}
                     </span>
                   </div>
-                  <p className="font-bold text-sm text-white truncate">{sec.courseName}</p>
+                  <p className="font-bold text-sm text-white break-words">{sec.courseName}</p>
                   <p className="text-[11px] text-slate-400">
                     {sec.dayPattern} · {sec.timeFrame} · {sec.room}
                   </p>
                   <div className="flex items-center justify-between pt-1 text-[11px]">
-                    <span className="text-emerald-300 font-semibold truncate">{sec.facultyName}</span>
+                    <span className="text-emerald-300 font-semibold break-words">{sec.facultyName}</span>
                     <span className="font-mono font-bold text-white">{sec.enrolledStudentCount} Students</span>
                   </div>
                 </button>
@@ -343,7 +343,7 @@ const MarkAttendance = () => {
                   >
                     <div>
                       <div className="font-mono font-bold text-white text-xs">{s.institutionalId}</div>
-                      <div className="text-xs font-semibold text-slate-200 truncate max-w-[175px]">{s.studentName}</div>
+                      <div className="text-xs font-semibold text-slate-200 break-words">{s.studentName}</div>
                       <div className="text-[10px] text-slate-400">
                         {s.branch ? `${s.branch} · ` : ''}Overall: {s.overallAttendancePercentage}%
                       </div>

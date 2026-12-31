@@ -34,6 +34,7 @@ import com.nexus.backend.repository.UserExtendedProfileRepository;
 import com.nexus.backend.repository.UserPermissionOverrideRepository;
 import com.nexus.backend.repository.UserRepository;
 import com.nexus.backend.services.HostelGatePass;
+import com.nexus.backend.services.HostelScope;
 import com.nexus.backend.services.HostelGatePassRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -252,9 +253,10 @@ public class ProfileController {
         }
 
         long managedResidents = countManagedResidents(user);
-        long pendingPasses = gatePassRepository.countByStatus("REQUESTED");
-        List<ProfileResponse.GatePassSummary> passes = gatePassRepository.findTop5ByOrderByOutTimeDesc()
-                .stream()
+        List<HostelGatePass> scopedPasses = user.getRole()==Role.WARDEN ? scopedWardenPasses(user) : gatePassRepository.findTop5ByOrderByOutTimeDesc();
+        long pendingPasses = user.getRole()==Role.WARDEN ? scopedPasses.stream().filter(p->"REQUESTED".equals(p.getStatus())).count() : gatePassRepository.countByStatus("REQUESTED");
+        List<ProfileResponse.GatePassSummary> passes = scopedPasses
+                .stream().limit(5)
                 .map(this::toGatePassSummary)
                 .toList();
 
@@ -734,7 +736,7 @@ public class ProfileController {
         }
         List<HostelGatePass> source = role == Role.STUDENT
                 ? gatePassRepository.findByStudentUsernameOrderByOutTimeDesc(user.getUsername())
-                : gatePassRepository.findTop5ByOrderByOutTimeDesc();
+                : role==Role.WARDEN ? scopedWardenPasses(user) : gatePassRepository.findTop5ByOrderByOutTimeDesc();
         return source.stream()
                 .filter(gp -> gp.getOutTime() != null && !gp.getOutTime().toLocalDate().isAfter(selectedDate))
                 .filter(gp -> gp.getExpectedReturn() == null || !gp.getExpectedReturn().toLocalDate().isBefore(selectedDate))
@@ -963,17 +965,13 @@ public class ProfileController {
     }
 
     private long countManagedResidents(User actor) {
-        String assignedBlock = actor.getHostelBlock();
-        List<User> students = userRepository.findByRole(Role.STUDENT);
-        if (assignedBlock == null || assignedBlock.isBlank()
-                || assignedBlock.trim().equalsIgnoreCase("All Blocks")) {
-            return students.size();
-        }
-        String normalized = assignedBlock.trim();
-        long blockMatches = students.stream()
-                .filter(s -> s.getHostelBlock() != null && s.getHostelBlock().trim().equalsIgnoreCase(normalized))
-                .count();
-        return blockMatches > 0 ? blockMatches : students.size();
+        return userRepository.findByRole(Role.STUDENT).stream()
+            .filter(student -> actor.getRole()!=Role.WARDEN || HostelScope.managesResident(actor,student)).count();
+    }
+
+    private List<HostelGatePass> scopedWardenPasses(User actor) {
+        return gatePassRepository.findAll().stream().filter(p->HostelScope.managesPass(actor,p,userRepository))
+            .sorted(java.util.Comparator.comparing(HostelGatePass::getOutTime,java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder()))).toList();
     }
 
     private ProfileResponse.GatePassSummary toGatePassSummary(HostelGatePass pass) {

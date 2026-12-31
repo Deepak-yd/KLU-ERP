@@ -9,6 +9,7 @@ import com.nexus.backend.dto.AnalyticsResponse;
 import com.nexus.backend.model.*;
 import com.nexus.backend.repository.*;
 import com.nexus.backend.services.HostelGatePass;
+import com.nexus.backend.services.HostelScope;
 import com.nexus.backend.services.HostelGatePassRepository;
 import com.nexus.backend.services.MaintenanceTicket;
 import com.nexus.backend.services.MaintenanceTicketRepository;
@@ -147,8 +148,9 @@ public class AnalyticsService {
         long attendanceEligible = visibleAttendance.stream()
                 .filter(item -> item.getStatus() != AttendanceStatus.EXCUSED)
                 .count();
+        // No attendance data is a valid empty-dashboard state, not zero percent.
         Double attendanceRate = attendanceEligible == 0
-                ? fallbackAttendanceRate(scopedStudents)
+                ? (role==Role.WARDEN?null:fallbackAttendanceRate(scopedStudents))
                 : Double.valueOf(round(attended * 100.0 / attendanceEligible));
 
         int attentionSubjects = (int) subjectMetrics.stream()
@@ -159,8 +161,8 @@ public class AnalyticsService {
         AnalyticsResponse.CampusMetrics campus = buildCampusMetrics(role, user, scopedStudents, courseMetrics);
         AnalyticsResponse.FacultyMetrics facultyMetrics = buildFacultyMetrics(role, user, faculty, facultyDept);
         List<AnalyticsResponse.CategoryCount> roleBreakdown = buildRoleOrBlockBreakdown(role, user);
-        List<AnalyticsResponse.CategoryCount> operationsBreakdown = buildOperationsBreakdown(role, user.getUsername());
-        List<AnalyticsResponse.ActivityItem> recentActivity = buildRecentActivity(role, user.getUsername(), courseMetrics);
+        List<AnalyticsResponse.CategoryCount> operationsBreakdown = buildOperationsBreakdown(role, user);
+        List<AnalyticsResponse.ActivityItem> recentActivity = buildRecentActivity(role, user, courseMetrics);
 
         int displayedSubjects = subjectMetrics.isEmpty() ? courseMetrics.size() : subjectMetrics.size();
         List<String> insights = buildInsights(role, subjectMetrics, averageMark, attendanceRate, campus, courseMetrics, facultyMetrics);
@@ -204,16 +206,8 @@ public class AnalyticsService {
                     .toList();
             return deptMatches.isEmpty() ? allStudents : deptMatches;
         }
-        if (role == Role.WARDEN) {
-            String block = user.getHostelBlock();
-            if (block != null && !block.isBlank() && !block.trim().equalsIgnoreCase("All Blocks")) {
-                List<Student> blockStudents = allStudents.stream()
-                        .filter(s -> s.getUser() != null && s.getUser().getHostelBlock() != null
-                                && s.getUser().getHostelBlock().trim().equalsIgnoreCase(block.trim()))
-                        .toList();
-                return blockStudents.isEmpty() ? allStudents : blockStudents;
-            }
-        }
+        if (role == Role.WARDEN) return allStudents.stream()
+            .filter(s->s.getUser()!=null && HostelScope.managesResident(user,s.getUser())).toList();
         return allStudents;
     }
 
@@ -282,6 +276,7 @@ public class AnalyticsService {
                     ? gatePassRepository.findByStudentUsernameOrderByOutTimeDesc(user.getUsername())
                     : gatePassRepository.findAll();
         }
+        if (role==Role.WARDEN) passes=passes.stream().filter(p->HostelScope.managesPass(user,p,userRepository)).toList();
         long pendingPasses = passes.stream().filter(p -> "REQUESTED".equalsIgnoreCase(p.getStatus())).count();
         long approvedPasses = passes.stream().filter(p -> "WARDEN_APPROVED".equalsIgnoreCase(p.getStatus())).count();
 
@@ -291,12 +286,13 @@ public class AnalyticsService {
                     ? ticketRepository.findAll().stream().filter(t -> user.getUsername().equalsIgnoreCase(t.getRaisedBy())).toList()
                     : ticketRepository.findAll();
         }
+        if (role==Role.WARDEN) tickets=tickets.stream().filter(t->HostelScope.managesTicket(user,t,userRepository)).toList();
         long openTickets = tickets.stream().filter(t -> "OPEN".equalsIgnoreCase(t.getStatus())).count();
         long resolvedTickets = tickets.stream().filter(t -> "RESOLVED".equalsIgnoreCase(t.getStatus()) || "CLOSED".equalsIgnoreCase(t.getStatus())).count();
 
         List<Double> cgpas = scopedStudents.stream().map(Student::getCgpa).filter(Objects::nonNull).toList();
-        Double averageCgpa = cgpas.isEmpty() ? null : round(cgpas.stream().mapToDouble(Double::doubleValue).average().orElse(0.0));
-        double totalFeeDue = scopedStudents.stream()
+        Double averageCgpa = role==Role.WARDEN || cgpas.isEmpty() ? null : round(cgpas.stream().mapToDouble(Double::doubleValue).average().orElse(0.0));
+        double totalFeeDue = role==Role.WARDEN ? 0 : scopedStudents.stream()
                 .map(Student::getFeeDue)
                 .filter(Objects::nonNull)
                 .mapToDouble(Double::doubleValue)
@@ -422,6 +418,7 @@ public class AnalyticsService {
         if (role == Role.WARDEN) {
             Map<String, Long> byBlock = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
             for (User u : userRepository.findByRole(Role.STUDENT)) {
+                if(!HostelScope.managesResident(user,u))continue;
                 String block = u.getHostelBlock() != null && !u.getHostelBlock().isBlank()
                         ? u.getHostelBlock().trim()
                         : "Day Scholar";
@@ -434,7 +431,8 @@ public class AnalyticsService {
         return List.of();
     }
 
-    private List<AnalyticsResponse.CategoryCount> buildOperationsBreakdown(Role role, String username) {
+    private List<AnalyticsResponse.CategoryCount> buildOperationsBreakdown(Role role, User user) {
+        String username=user.getUsername();
         if (role == Role.FACULTY) {
             return List.of();
         }
@@ -456,6 +454,10 @@ public class AnalyticsService {
         List<HostelGatePass> passes = gatePassRepository == null ? List.of() : gatePassRepository.findAll();
         List<MaintenanceTicket> tickets = ticketRepository == null ? List.of() : ticketRepository.findAll();
 
+        if (role==Role.WARDEN) {
+            passes=passes.stream().filter(p->HostelScope.managesPass(user,p,userRepository)).toList();
+            tickets=tickets.stream().filter(t->HostelScope.managesTicket(user,t,userRepository)).toList();
+        }
         if (role == Role.STUDENT) {
             passes = passes.stream().filter(p -> username.equalsIgnoreCase(p.getStudentUsername())).toList();
             tickets = tickets.stream().filter(t -> username.equalsIgnoreCase(t.getRaisedBy())).toList();
@@ -479,9 +481,10 @@ public class AnalyticsService {
 
     private List<AnalyticsResponse.ActivityItem> buildRecentActivity(
             Role role,
-            String username,
+            User user,
             List<AnalyticsResponse.CourseMetric> courseMetrics
     ) {
+        String username=user.getUsername();
         List<AnalyticsResponse.ActivityItem> feed = new ArrayList<>();
 
         if (role == Role.ADMISSION && admissionRepository != null) {
@@ -521,7 +524,8 @@ public class AnalyticsService {
         if (role != Role.FACULTY && gatePassRepository != null) {
             List<HostelGatePass> passes = role == Role.STUDENT
                     ? gatePassRepository.findTop5ByStudentUsernameOrderByOutTimeDesc(username)
-                    : gatePassRepository.findTop5ByOrderByOutTimeDesc();
+                    : role==Role.WARDEN ? gatePassRepository.findAll().stream().filter(p->HostelScope.managesPass(user,p,userRepository))
+                    .sorted(Comparator.comparing(HostelGatePass::getOutTime,Comparator.nullsLast(Comparator.reverseOrder()))).toList() : gatePassRepository.findTop5ByOrderByOutTimeDesc();
             passes.stream()
                     .limit(4)
                     .forEach(pass -> feed.add(new AnalyticsResponse.ActivityItem(
@@ -536,6 +540,7 @@ public class AnalyticsService {
         if (role != Role.FACULTY && ticketRepository != null) {
             ticketRepository.findAll().stream()
                     .filter(t -> role != Role.STUDENT || username.equalsIgnoreCase(t.getRaisedBy()))
+                    .filter(t -> role!=Role.WARDEN || HostelScope.managesTicket(user,t,userRepository))
                     .sorted(Comparator.comparing(MaintenanceTicket::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                     .limit(4)
                     .forEach(ticket -> feed.add(new AnalyticsResponse.ActivityItem(

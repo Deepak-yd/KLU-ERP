@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ChevronRight, LogOut, ShieldCheck } from 'lucide-react';
 import logo from '../../picture/logo.png';
+import { activeNavigationDestination, navigationDestinationKey } from '../../utils/routeAccess.js';
 
 const SidebarNav = ({
   activeMenu,
@@ -18,6 +19,8 @@ const SidebarNav = ({
   const location = useLocation();
   const isRevealed = isSidebarOpen || isHoverRevealed;
   const currentFullUrl = `${location.pathname}${location.search || ''}`;
+  const activeDestination = activeNavigationDestination(activeMenu, currentFullUrl);
+  const isCurrent = (path) => activeDestination === navigationDestinationKey(path);
 
   return (
     <aside
@@ -65,12 +68,9 @@ const SidebarNav = ({
               <ul className="space-y-1.5">
                 {group.items.map((item) => {
                   const hasSub = Array.isArray(item.subItems) && item.subItems.length > 0;
-                  const subActive = hasSub && item.subItems.some((sub) => {
-                    const subBase = sub.path.split('?')[0];
-                    return currentFullUrl === sub.path || (!location.search && location.pathname === subBase);
-                  });
+                  const subActive = hasSub && item.subItems.some((sub) => isCurrent(sub.path));
                   const isMenuOpen = openMenu === item.label || (openMenu === null && subActive);
-                  const isActive = (!hasSub && location.pathname === item.path.split('?')[0]) || subActive;
+                  const isActive = hasSub ? subActive : isCurrent(item.path);
                   return (
                     <li key={item.label}>
                       {hasSub ? (
@@ -91,16 +91,13 @@ const SidebarNav = ({
                           </button>
                           {isRevealed && isMenuOpen && (
                             <ul className="mt-1.5 ml-4 pl-3 border-l border-white/10 space-y-1">
-                              {item.subItems.map((sub, subIdx) => {
-                                const subBase = sub.path.split('?')[0];
-                                const hasExactSiblingMatch = item.subItems.some((s) => currentFullUrl === s.path);
-                                const isSubActive = hasExactSiblingMatch
-                                  ? currentFullUrl === sub.path
-                                  : (subIdx === 0 && location.pathname === subBase);
+                              {item.subItems.map((sub) => {
+                                const isSubActive = isCurrent(sub.path);
                                 return (
                                   <li key={`${sub.label}-${sub.path}`}>
                                     <Link
                                       to={sub.path}
+                                      aria-current={isSubActive ? 'page' : undefined}
                                       onClick={() => setIsHoverRevealed(false)}
                                       className={`flex items-center gap-2 rounded-xl px-3 py-2 text-[11px] font-bold transition-colors ${
                                         isSubActive
@@ -120,6 +117,7 @@ const SidebarNav = ({
                       ) : (
                         <Link
                           to={item.path}
+                          aria-current={isActive ? 'page' : undefined}
                           onClick={() => setIsHoverRevealed(false)}
                           className={`flex items-center gap-4 px-5 py-3.5 rounded-[1.5rem] transition-all duration-300 relative group
                             ${!isRevealed ? 'justify-center px-0 mx-1' : ''}

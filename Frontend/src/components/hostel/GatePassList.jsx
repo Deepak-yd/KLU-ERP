@@ -43,7 +43,7 @@ const GatePassList = ({
                     </button>
                   </>
                 )}
-                {canDelete && (
+                {canDelete && p.status === 'REQUESTED' && (
                   <button type="button" onClick={() => onDelete(p.id)} className="inline-flex items-center gap-1 rounded border border-red-500/20 px-2 py-1 text-red-400 hover:bg-red-500/10">
                     <Trash2 size={12} /> Delete
                   </button>

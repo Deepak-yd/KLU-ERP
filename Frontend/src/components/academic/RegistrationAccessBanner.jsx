@@ -16,6 +16,7 @@ const RegistrationAccessBanner = ({
   semester,
   mode,
   savingRegistration,
+  actionBusy = false,
   onChangeSemester,
   onChangeMode,
   onSaveRegistration,
@@ -39,6 +40,7 @@ const RegistrationAccessBanner = ({
               <button
                 key={m}
                 type="button"
+                disabled={actionBusy}
                 onClick={() => onChangeMode(m)}
                 className={`rounded-xl px-3 py-2 text-[10px] font-black uppercase tracking-wider transition-colors ${
                   mode === m
@@ -61,6 +63,7 @@ const RegistrationAccessBanner = ({
           <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Semester</span>
           <select
             value={semester}
+            disabled={actionBusy}
             onChange={(e) => onChangeSemester(e.target.value)}
             className="rounded-xl border border-white/15 bg-black/40 px-3.5 py-2 text-xs font-bold text-white outline-none focus:border-red-500"
           >
@@ -143,15 +146,15 @@ const RegistrationAccessBanner = ({
         <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-5 py-4 flex flex-wrap items-center justify-between gap-4">
           <div className="text-xs">
             <p className="font-black uppercase tracking-wider text-emerald-300">
-              Finalize &amp; Save Course Registration
+              Submit Course Registration for Approval
             </p>
             <p className="mt-0.5 text-slate-200">
-              Once saved, your timetable and enrolled courses are permanently updated in the ERP. Future changes require Faculty deregistration and re-opening.
+              Your draft is locked after submission. The advisor must approve it before confirmed enrollment, timetable and course group membership are updated.
             </p>
           </div>
           <button
             type="button"
-            disabled={!canSave || savingRegistration}
+            disabled={!canSave || actionBusy}
             onClick={onSaveRegistration}
             className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-5 py-3 text-xs font-black uppercase tracking-widest text-white shadow-lg shadow-emerald-600/25 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
           >

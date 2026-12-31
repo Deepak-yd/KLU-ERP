@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { BookOpen, CheckCircle2, Lock, Plus, Search, Trash2, UserCheck } from 'lucide-react';
 import Card from '../ui/Card.jsx';
 
@@ -22,19 +22,6 @@ const SemesterCourseCatalog = ({
     }
     return map;
   }, [registrations]);
-
-  useEffect(() => {
-    const defaults = {};
-    for (const off of offerings) {
-      const code = (off.courseCode || '').toUpperCase();
-      if (Array.isArray(off.sections) && off.sections.length > 0 && !selectedSections[code]) {
-        defaults[code] = off.sections[0].sectionCode;
-      }
-    }
-    if (Object.keys(defaults).length > 0) {
-      setSelectedSections((prev) => ({ ...defaults, ...prev }));
-    }
-  }, [offerings]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -101,9 +88,14 @@ const SemesterCourseCatalog = ({
                 const reg = regByCode[codeKey];
                 const isRegistered = Boolean(course.alreadyRegistered || reg);
                 const sections = Array.isArray(course.sections) ? course.sections : [];
-                const activeSecCode = reg?.sectionCode || selectedSections[codeKey] || sections[0]?.sectionCode || 'S11';
-                const activeSection = sections.find((s) => s.sectionCode === activeSecCode) || sections[0] || null;
-                const effectiveFaculty = reg?.instructor || activeSection?.facultyName || course.instructor || 'Faculty';
+                const available = (section) => Boolean(section.facultyUsername) && Number(section.enrolledCount ?? 0) < Number(section.capacity ?? 0);
+                const selectionKey = `${semester}:${mode}:${codeKey}`;
+                const chosen = sections.find(sec => sec.sectionCode === selectedSections[selectionKey] && available(sec));
+                const activeSection = reg
+                  ? sections.find(sec => sec.sectionCode === reg.sectionCode)
+                  : chosen || sections.find(available) || null;
+                const activeSecCode = reg?.sectionCode || activeSection?.sectionCode || '';
+                const effectiveFaculty = reg?.instructor || activeSection?.facultyName || 'Not allocated';
                 const effectiveSlot = reg?.slotCode || activeSection?.slotCode || course.slotCode || 'A1';
                 const effectiveDay = reg?.dayPattern || activeSection?.dayPattern || course.dayPattern || '';
                 const effectiveTime = reg?.timeFrame || activeSection?.timeFrame || course.timeFrame || '';
@@ -127,22 +119,24 @@ const SemesterCourseCatalog = ({
                       {sections.length > 0 ? (
                         <select
                           aria-label={`Select section for ${course.courseCode}`}
-                          disabled={isRegistered || !canRegister}
+                          disabled={isRegistered || !canRegister || !sections.some(available)}
                           value={activeSecCode}
                           onChange={(e) =>
-                            setSelectedSections((prev) => ({ ...prev, [codeKey]: e.target.value }))
+                            setSelectedSections((prev) => ({ ...prev, [selectionKey]: e.target.value }))
                           }
                           className="rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-xs font-bold text-white outline-none focus:border-red-500 disabled:opacity-60"
                         >
+                          {!activeSecCode && <option value="" disabled>No available section</option>}
+                          {reg?.sectionCode && !sections.some(sec => sec.sectionCode === reg.sectionCode) && <option value={reg.sectionCode}>{reg.sectionCode}</option>}
                           {sections.map((sec) => (
-                            <option key={sec.sectionCode} value={sec.sectionCode} className="bg-[#101015]">
-                              Sec {sec.sectionCode} · {sec.facultyName} (Slot {sec.slotCode})
+                            <option key={sec.sectionCode} value={sec.sectionCode} disabled={!available(sec) && sec.sectionCode !== reg?.sectionCode} className="bg-[#101015]">
+                              Sec {sec.sectionCode} · {sec.facultyName || 'Unallocated'} (Slot {sec.slotCode}){!sec.facultyUsername ? ' · Faculty unassigned' : !available(sec) ? ' · Full' : ''}
                             </option>
                           ))}
                         </select>
                       ) : (
                         <span className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 font-mono font-bold text-slate-200">
-                          {activeSecCode}
+                          {activeSecCode || 'No allocated section'}
                         </span>
                       )}
                     </td>
@@ -171,7 +165,7 @@ const SemesterCourseCatalog = ({
                           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 text-[10px] font-black uppercase text-emerald-300">
                             <CheckCircle2 size={11} /> {reg?.sectionCode || activeSecCode} Added
                           </span>
-                          {reg && canRegister && (
+                          {reg?.status === 'DRAFT' && canRegister && (
                             <button
                               type="button"
                               disabled={busyCode === reg.id}
@@ -182,11 +176,11 @@ const SemesterCourseCatalog = ({
                             </button>
                           )}
                         </div>
-                      ) : canRegister ? (
+                      ) : canRegister && activeSection ? (
                         <button
                           type="button"
                           disabled={busyCode === course.courseCode}
-                          onClick={() => onRegister(course, activeSection || { sectionCode: activeSecCode })}
+                          onClick={() => onRegister(course, activeSection)}
                           className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 hover:bg-red-700 px-3.5 py-2 text-[10px] font-black uppercase tracking-wider text-white disabled:opacity-50"
                         >
                           <Plus size={13} />
@@ -194,7 +188,7 @@ const SemesterCourseCatalog = ({
                         </button>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[10px] font-bold uppercase text-slate-400">
-                          <Lock size={11} /> Locked
+                          <Lock size={11} /> {canRegister ? 'No available section' : 'Locked'}
                         </span>
                       )}
                     </td>

@@ -1,3 +1,4 @@
+import RecordDetails from '../../components/ui/RecordDetails.jsx';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { BookOpen, Search, Plus, Trash2, Edit2, Users, CheckCircle2 } from 'lucide-react';
 import { apiFetch } from '../../utils/api.js';
@@ -238,7 +239,9 @@ const Courses = () => {
                     </td>
                     <td className="px-5 py-4 text-sm text-slate-500">{course.instructor || '—'}</td>
                     <td className="px-5 py-4"><Badge className="bg-indigo-500/10 text-indigo-500">{course.category || 'General'}</Badge></td>
-                    <td className="px-5 py-4 text-xs text-slate-400 max-w-xs truncate">{course.description || '—'}</td>
+                    <td className="px-5 py-4 text-xs text-slate-400 max-w-xs"><p className="line-clamp-2">{course.description || '—'}</p><RecordDetails title={course.name} fields={[
+                        {label:'Course code',value:course.courseCode || `CRS-${course.id}`},{label:'Credits',value:course.credits || 3},{label:'Semester',value:course.semester},{label:'Instructor',value:course.instructor},{label:'Category',value:course.category || 'General'},{label:'Description',value:course.description}
+                      ]} className="mt-2"/></td>
                     {(canEdit || canDelete) && (
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-2">
@@ -313,6 +316,9 @@ const Courses = () => {
                         {sec.facultyUsername && (
                           <p className="font-mono text-[10px] text-slate-400">{sec.facultyUsername}</p>
                         )}
+                        <RecordDetails title={`${sec.courseCode} · Section ${sec.sectionCode}`} className="mt-2" fields={[
+                          {label:'Course',value:sec.courseName},{label:'Course code',value:sec.courseCode},{label:'Semester',value:sec.semester},{label:'Section',value:sec.sectionCode},{label:'Slot',value:sec.slotCode},{label:'Days',value:sec.dayPattern},{label:'Time',value:sec.timeFrame},{label:'Room',value:sec.room},{label:'Faculty',value:sec.facultyName},{label:'Faculty ID',value:sec.facultyUsername}
+                        ]}/>
                       </td>
                       {canEdit && (
                         <td className="px-4 py-3.5 text-right">

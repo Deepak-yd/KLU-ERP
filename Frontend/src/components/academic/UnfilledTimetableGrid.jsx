@@ -1,3 +1,4 @@
+import RecordDetails from '../ui/RecordDetails.jsx';
 import React from 'react';
 import { Calendar, X } from 'lucide-react';
 import Card from '../ui/Card.jsx';
@@ -114,7 +115,7 @@ const UnfilledTimetableGrid = ({
                         <span className="font-mono text-[10px] font-black text-emerald-300">
                           {reg.courseCode}
                         </span>
-                        {canModify && (
+                        {canModify && reg.status === 'DRAFT' && (
                           <button
                             type="button"
                             disabled={busyId === reg.id}
@@ -136,6 +137,9 @@ const UnfilledTimetableGrid = ({
                       {reg.instructor && (
                         <p className="text-[10px] text-emerald-300 truncate">{reg.instructor}</p>
                       )}
+                      <RecordDetails title={reg.courseName || reg.courseCode} compact className="mt-2" fields={[
+                        {label:'Course code',value:reg.courseCode},{label:'Course name',value:reg.courseName},{label:'Section',value:reg.sectionCode},{label:'Credits',value:reg.credits},{label:'Instructor',value:reg.instructor},{label:'Day',value:day},{label:'Slot',value:slot.slotCode},{label:'Room',value:reg.room},{label:'Registration status',value:reg.status}
+                      ]}/>
                     </td>
                   );
                 })}
@@ -156,7 +160,7 @@ const UnfilledTimetableGrid = ({
               className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 font-bold text-emerald-200"
             >
               <span>{reg.courseCode} · {reg.courseName} ({reg.credits} Cr)</span>
-              {canModify && (
+              {canModify && reg.status === 'DRAFT' && (
                 <button
                   type="button"
                   disabled={busyId === reg.id}

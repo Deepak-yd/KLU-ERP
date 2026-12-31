@@ -185,3 +185,743 @@ html[data-theme='light'] .liquid-shimmer,
   0%   { background-position: 200% 0; }
   100% { background-position: -200% 0; }
 }
+
+/* Liquid optics: a shared material system, not a redesign of the ERP layout.
+   The background supplies real colour to the translucent surfaces. Larger
+   surfaces use a softer tint; nested surfaces keep a denser readable core. */
+:root {
+  --klu-glass-light: rgb(255 255 255 / .14);
+  --klu-glass-rim: rgb(255 255 255 / .20);
+  --klu-glass-muted: #a1b0c3;
+  --klu-glass-shadow: 0 18px 46px -18px rgb(0 0 0 / .53), 0 3px 10px rgb(0 0 0 / .16);
+  --klu-glass-surface: linear-gradient(145deg, rgb(255 255 255 / .105), rgb(255 255 255 / .028) 65%, rgb(255 255 255 / .055));
+  --klu-glass-chrome: linear-gradient(130deg, rgb(255 255 255 / .092), rgb(20 25 38 / .19) 45%, rgb(5 8 17 / .30));
+  --klu-glass-rim-shadow: inset 0 1px 0 rgb(255 255 255 / .28), inset 1px 0 0 rgb(255 255 255 / .075), inset -1px -1px 0 rgb(0 0 0 / .27);
+}
+
+.portal-root.erp-ambient-canvas {
+  background-color: #0b111e;
+  background-image:
+    radial-gradient(ellipse 55% 80% at -7% 5%, rgb(var(--accent-rgb, 239 68 68) / .25), transparent 74%),
+    radial-gradient(ellipse 58% 58% at 108% 77%, rgb(53 74 133 / .35), transparent 72%),
+    radial-gradient(ellipse 55% 35% at 59% -10%, rgb(90 123 155 / .19), transparent 75%),
+    linear-gradient(150deg, #111724, #090d17 52%, #13192c);
+  color: #e4eaf3;
+}
+
+.portal-root.erp-ambient-canvas::before,
+.portal-root.erp-ambient-canvas::after {
+  animation: none;
+  filter: none;
+  z-index: 0;
+  width: min(80vw, 54rem);
+  height: min(80vw, 54rem);
+  opacity: .85;
+}
+.portal-root.erp-ambient-canvas::before {
+  top: -34vw; left: 9%;
+  background: radial-gradient(ellipse at 50% 60%, rgb(var(--accent-rgb, 239 68 68) / .25), transparent 68%);
+}
+.portal-root.erp-ambient-canvas::after {
+  bottom: -34vw; right: -12%;
+  background: radial-gradient(ellipse at 48% 42%, rgb(88 114 185 / .31), transparent 70%);
+}
+.portal-root > .bg-mesh { background: none; }
+.portal-root > .neo-grid {
+  opacity: .24;
+  mask-image: linear-gradient(145deg, #000, transparent 52%, #000 100%);
+}
+/* Avoid several moving, huge blur layers behind every glass pane. */
+.portal-root > .animate-pulse-glow { animation: none; opacity: .2; pointer-events: none; }
+
+.portal-root .portal-sidebar,
+.portal-root > .relative.z-10 > main {
+  background:
+    radial-gradient(ellipse 80% 28% at 2% -8%, rgb(255 255 255 / .12), transparent 80%),
+    var(--klu-glass-chrome);
+  border-color: var(--klu-glass-rim);
+  backdrop-filter: blur(18px) saturate(155%);
+  -webkit-backdrop-filter: blur(18px) saturate(155%);
+  box-shadow: var(--klu-glass-shadow), var(--klu-glass-rim-shadow);
+}
+.portal-root .portal-sidebar {
+  /* Slightly denser chrome makes navigation text reliable over vivid colours. */
+  background-color: rgb(12 18 30 / .30);
+}
+.portal-root .portal-header {
+  background:
+    radial-gradient(ellipse 42% 180% at 7% -60%, rgb(var(--accent-rgb, 239 68 68) / .11), transparent 80%),
+    linear-gradient(160deg, rgb(255 255 255 / .095), rgb(255 255 255 / .018));
+  border-bottom-color: rgb(255 255 255 / .13);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), 0 6px 18px -14px rgb(0 0 0 / .65);
+}
+
+.portal-root :is(.liquid-glass-card, .spatial-surface, .glass-morphism),
+.portal-root :is(div, section, article):is(.rounded-3xl, .rounded-\[2rem\])[class*='bg-white/'][class*='border']:not(.fixed),
+.spatial-scene.dark:not(.portal-root):not(.login-polish) :is(.liquid-glass-card, .spatial-surface) {
+  background:
+    radial-gradient(ellipse 74% 100% at -23% -62%, rgb(255 255 255 / .17), transparent 90%),
+    var(--klu-glass-surface);
+  border-color: var(--klu-glass-rim);
+  box-shadow: var(--klu-glass-shadow), var(--klu-glass-rim-shadow);
+  backdrop-filter: blur(12px) saturate(143%);
+  -webkit-backdrop-filter: blur(12px) saturate(143%);
+}
+.portal-root .liquid-glass-card::before,
+.portal-root .spatial-surface::before {
+  /* Optical edge glint over the pane, never over an opaque content layer. */
+  background: linear-gradient(135deg, rgb(255 255 255 / .055), transparent 35%, transparent 72%, rgb(161 186 255 / .04));
+  opacity: 1;
+  pointer-events: none;
+}
+.portal-root .liquid-glass-card:hover {
+  transform: none;
+  border-color: rgb(255 255 255 / .30);
+  box-shadow: 0 20px 52px -20px rgb(0 0 0 / .68), inset 0 1px 0 rgb(255 255 255 / .32), inset -1px -1px 0 rgb(0 0 0 / .25);
+}
+
+/* Chrome and actions behave like polished rounded glass controls. */
+.portal-root .portal-header button:where([aria-label]),
+.portal-root .portal-sidebar nav :is(a,button):not(.bg-red-600):not([aria-current='page']):hover {
+  border-color: rgb(255 255 255 / .19);
+  background-image: linear-gradient(155deg, rgb(255 255 255 / .13), rgb(255 255 255 / .035));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .19), 0 5px 15px -10px rgb(0 0 0 / .8);
+}
+.portal-root :is(button,a).bg-red-600,
+.portal-root .portal-sidebar nav [aria-current='page'].bg-red-600,
+.portal-root .liquid-crimson-pill {
+  background-image: linear-gradient(145deg, rgb(0 0 0 / .17), rgb(0 0 0 / .34) 82%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .38), inset 0 -1px 0 rgb(0 0 0 / .16), 0 5px 16px -8px rgb(var(--accent-rgb, 239 68 68) / .75);
+}
+html[data-accent] .portal-root .liquid-crimson-pill {
+  background-color: var(--accent-color);
+}
+.portal-root .portal-header input::placeholder { color: #a6b4c8; }
+html[data-theme='light'] .portal-root .portal-header input::placeholder { color: #475569; }
+.portal-root :is(button,a,input,select,textarea):focus-visible,
+.login-polish :is(button,a,input):focus-visible {
+  outline: 2px solid rgb(var(--accent-rgb, 239 68 68) / .9);
+  outline-offset: 2px;
+}
+.portal-root[data-theme='dark'] :is(.text-slate-500,.text-slate-600) {
+  color: var(--klu-glass-muted);
+}
+.portal-root[data-theme='dark'] .portal-sidebar nav .text-slate-400 { color: #b6c1d0; }
+
+/* Keep the existing bright theme usable: porcelain glass rather than grey haze. */
+html[data-theme='light'] .portal-root {
+  --klu-glass-surface: linear-gradient(145deg, rgb(255 255 255 / .92), rgb(255 255 255 / .48) 80%);
+  --klu-glass-chrome: linear-gradient(145deg, rgb(255 255 255 / .86), rgb(252 253 255 / .52));
+  --klu-glass-rim: rgb(255 255 255 / .95);
+  --klu-glass-rim-shadow: inset 0 1px 0 white, inset 0 -1px 0 rgb(58 75 99 / .075);
+  --klu-glass-shadow: 0 18px 48px -24px rgb(41 57 86 / .31), 0 2px 8px rgb(41 57 86 / .06);
+  background-color: #e7edf4;
+  background-image:
+    radial-gradient(ellipse 75% 70% at -7% 3%, rgb(var(--accent-rgb, 239 68 68) / .16), transparent 74%),
+    radial-gradient(ellipse 68% 63% at 110% 85%, rgb(61 115 205 / .15), transparent 72%),
+    linear-gradient(150deg, #f5f7fa, #e7edf4 57%, #dce6f1);
+}
+html[data-theme='light'] .portal-root .portal-sidebar,
+html[data-theme='light'] .portal-root > .relative.z-10 > main {
+  background-color: rgb(247 250 254 / .20);
+  background-image: var(--klu-glass-chrome);
+  border-color: var(--klu-glass-rim);
+  box-shadow: var(--klu-glass-shadow), var(--klu-glass-rim-shadow);
+}
+html[data-theme='light'] .portal-root .portal-header {
+  background: linear-gradient(145deg, rgb(255 255 255 / .82), rgb(255 255 255 / .32));
+  border-bottom-color: rgb(37 53 78 / .13);
+  box-shadow: inset 0 1px 0 white, 0 5px 16px -14px rgb(41 57 86 / .3);
+}
+html[data-theme='light'] .portal-root :is(.liquid-glass-card,.spatial-surface,.glass-morphism),
+html[data-theme='light'] .portal-root :is(div,section,article):is(.rounded-3xl,.rounded-\[2rem\])[class*='bg-white/'][class*='border']:not(.fixed) {
+  background: var(--klu-glass-surface);
+  border-color: rgb(255 255 255 / .88);
+  box-shadow: var(--klu-glass-shadow), var(--klu-glass-rim-shadow);
+}
+html[data-theme='light'] .portal-root .liquid-glass-card:hover {
+  border-color: rgb(255 255 255 / .98);
+  box-shadow: 0 18px 42px -18px rgb(41 57 86 / .29), inset 0 1px 0 white;
+}
+
+/* Public pages retain their original identity, logo and composition. */
+.login-polish {
+  background-image:
+    radial-gradient(ellipse 52% 70% at 10% -8%, rgb(var(--accent-rgb, 239 68 68) / .14), transparent 68%),
+    radial-gradient(ellipse 54% 70% at 105% 84%, rgb(66 89 156 / .20), transparent 75%);
+}
+.login-polish .login-card-polish,
+.login-polish .login-logo-panel {
+  background:
+    radial-gradient(ellipse at -20% -65%, rgb(255 255 255 / .18), transparent 70%),
+    linear-gradient(145deg, rgb(255 255 255 / .10), rgb(255 255 255 / .035));
+  border-color: rgb(255 255 255 / .20);
+  box-shadow: 0 34px 85px -35px rgb(0 0 0 / .65), var(--klu-glass-rim-shadow);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+}
+html[data-theme='light'] .login-polish .login-card-polish,
+html[data-theme='light'] .login-polish .login-logo-panel {
+  background: linear-gradient(145deg, rgb(255 255 255 / .90), rgb(247 250 255 / .55));
+  border-color: rgb(255 255 255 / .92);
+  box-shadow: 0 30px 75px -30px rgb(48 61 87 / .29), inset 0 1px 0 white;
+}
+.spatial-scene.dark:not(.portal-root):not(.login-polish) > nav.fixed {
+  background: linear-gradient(145deg, rgb(22 29 43 / .78), rgb(9 13 22 / .5));
+  border-bottom-color: rgb(255 255 255 / .14);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: 0 8px 35px -20px rgb(0 0 0 / .8), inset 0 1px 0 rgb(255 255 255 / .12);
+}
+
+/* Real (background-only) refractive displacement in supporting desktop engines.
+   The standard blur/saturation remains the cross-browser baseline and is
+   intentionally used on small screens / reduced-transparency devices. */
+@supports (backdrop-filter: url("#klu-glass-lens")) {
+  @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+    .portal-root .portal-sidebar,
+    .login-polish .login-card-polish {
+      backdrop-filter: blur(13px) saturate(155%) url("#klu-glass-lens");
+    }
+  }
+}
+
+@media (max-width: 1023px) {
+  .portal-root .portal-sidebar { background-color: rgb(15 20 33 / .92); }
+  .portal-root > .relative.z-10 > main { backdrop-filter: blur(10px) saturate(135%); -webkit-backdrop-filter: blur(10px) saturate(135%); }
+  .portal-root :is(.liquid-glass-card,.spatial-surface,.glass-morphism) { backdrop-filter: blur(7px) saturate(125%); -webkit-backdrop-filter: blur(7px) saturate(125%); }
+  html[data-theme='light'] .portal-root .portal-sidebar { background-color: rgb(247 250 254 / .94); }
+  .portal-root .portal-header button[aria-label='Open Messages'] { min-width: 40px; min-height: 40px; padding: .625rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .portal-root :is(.liquid-glass-card,.glass-morphism,.spatial-surface), .portal-root .portal-header button {
+    transition: none;
+  }
+  .portal-root .liquid-shimmer { animation: none; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .portal-root .portal-sidebar,
+  .portal-root > .relative.z-10 > main,
+  .portal-root :is(.liquid-glass-card,.spatial-surface),
+  .login-polish .login-card-polish { background-color: #1a2232; }
+  html[data-theme='light'] .portal-root :is(.portal-sidebar,.liquid-glass-card,.spatial-surface),
+  html[data-theme='light'] .portal-root > .relative.z-10 > main,
+  html[data-theme='light'] .login-polish .login-card-polish { background-color: #f8fafc; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .portal-root .portal-sidebar,
+  .portal-root > .relative.z-10 > main,
+  .portal-root :is(.liquid-glass-card,.spatial-surface),
+  .login-polish .login-card-polish {
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+    background: #1a2232; border-color: #728099;
+  }
+  html[data-theme='light'] .portal-root :is(.portal-sidebar,.liquid-glass-card,.spatial-surface),
+  html[data-theme='light'] .portal-root > .relative.z-10 > main,
+  html[data-theme='light'] .login-polish .login-card-polish { background: #f8fafc; border-color: #64748b; }
+}
+@media (forced-colors: active) {
+  .portal-root :is(.portal-sidebar,.liquid-glass-card,.spatial-surface),
+  .portal-root > .relative.z-10 > main, .login-polish .login-card-polish {
+    backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; border: 1px solid CanvasText;
+  }
+}
+
+/* A compact, contextual command bar. All controls retain their real ERP actions. */
+.portal-root .erp-glass-header {
+  --header-fg: #edf2fa;
+  --header-muted: #a7b4c8;
+  --header-line: rgb(255 255 255 / .15);
+  --header-control: rgb(255 255 255 / .055);
+  --header-popover: rgb(17 25 42 / .97);
+  height: auto;
+  min-width: 0;
+  padding: 0;
+  color: var(--header-fg);
+}
+.erp-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(.65rem, 1.3vw, 1.25rem);
+  padding: .75rem clamp(1rem, 2vw, 1.65rem);
+  min-height: 4.35rem;
+}
+.erp-header-context {
+  display: flex; align-items: center; gap: .75rem; min-width: 0; flex: 1 1 10rem;
+}
+.erp-header-context-copy { min-width: 0; flex: 1 1 auto; }
+.erp-header-section { display: flex; align-items: center; gap: .25rem; font-size: .65rem; font-weight: 550; color: var(--header-muted); line-height: 1.25; min-width: 0; }
+.erp-header-section > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.erp-header-section > svg { flex-shrink: 0; }
+.erp-header-title { font-size: 1.02rem; line-height: 1.25; font-weight: 730; letter-spacing: -.022em; margin: .1rem 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.erp-header-scope { font-size: .66rem; color: var(--header-muted); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.erp-header-logo { display: none; height: 2.1rem; width: 2.1rem; object-fit: contain; flex-shrink: 0; }
+.erp-header-icon,
+.portal-root .erp-glass-header .erp-header-action-group button[aria-label='Notifications'] {
+  width: 2.5rem; height: 2.5rem; min-width: 2.5rem; min-height: 2.5rem; padding: 0;
+  display: inline-grid; place-items: center; flex-shrink: 0; border-radius: .85rem;
+  border: 1px solid var(--header-line); color: var(--header-fg);
+  background: var(--header-control);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .1), 0 3px 9px -7px rgb(0 0 0 / .38);
+  transition: color .15s, border-color .15s, background-color .15s;
+}
+.erp-header-icon:hover,
+.erp-header-icon[aria-expanded='true'],
+.erp-header-icon[aria-current='page'] { color: var(--accent-color, #ef4444); border-color: rgb(var(--accent-rgb,239 68 68)/.43); background: rgb(var(--accent-rgb,239 68 68)/.13); }
+.erp-header-search { position: relative; flex: 1 1 17rem; min-width: 8rem; max-width: 20rem; }
+.erp-header-search-trigger { display: none; }
+.erp-header-search-content { width: 100%; min-width: 0; }
+.erp-header-search-field {
+  display: flex; align-items: center; gap: .6rem; height: 2.55rem; width: 100%; min-width: 0;
+  border: 1px solid var(--header-line); border-radius: .9rem; background: var(--header-control);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); padding: 0 .7rem; color: var(--header-muted);
+}
+.erp-header-search-field:focus-within { border-color: rgb(var(--accent-rgb,239 68 68)/.6); }
+.erp-header-search-field > svg { flex-shrink: 0; }
+.erp-header-search-field input { font-size: .8125rem; color: var(--header-fg); font-weight: 500; border: 0; background: transparent; outline: none !important; flex: 1; min-width: 0; padding: 0; }
+.erp-header-search-field input::-webkit-search-cancel-button { display: none; }
+.erp-header-key { font-family: inherit; font-size: .64rem; padding: .15rem .3rem; border: 1px solid var(--header-line); white-space: nowrap; border-radius: .275rem; color: var(--header-muted); }
+.erp-header-search-close { display: none; border: 0; color: var(--header-muted); padding: .2rem; }
+.erp-header-search-results {
+  position: absolute; top: calc(100% + .5rem); left: 0; right: 0; z-index: 60;
+  min-width: min(19rem, calc(100vw - 2rem)); max-height: 20rem; overflow-y: auto;
+  background: var(--header-popover); border: 1px solid var(--header-line); border-radius: 1rem;
+  box-shadow: 0 14px 38px rgb(0 0 0 / .35); padding: .45rem; backdrop-filter: blur(20px);
+}
+.erp-header-results-caption, .erp-header-empty { padding: .5rem .65rem; font-size: .72rem; color: var(--header-muted); }
+.erp-header-result { display: flex; justify-content: space-between; align-items: center; gap: .5rem; text-align: left; padding: .6rem .65rem; width: 100%; color: var(--header-fg); font-size: .8rem; border-radius: .6rem; }
+.erp-header-result > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.erp-header-result small { color: var(--header-muted); font-size: .64rem; text-align: right; flex-shrink: 0; }
+.erp-header-result:hover, .erp-header-result:focus-visible { background: rgb(var(--accent-rgb,239 68 68)/.15); }
+.erp-header-actions { display: flex; align-items: center; gap: .75rem; flex: 0 0 auto; }
+.erp-header-action-group { display: flex; align-items: center; gap: .4rem; }
+.erp-header-identity { min-width: 0; display: flex; align-items: center; gap: .5rem; border-left: 1px solid var(--header-line); padding-left: .75rem; }
+.erp-header-avatar { display: grid; place-items: center; flex-shrink: 0; width: 2.25rem; height: 2.25rem; border-radius: 50%; font-size: .77rem; font-weight: 800; color: var(--header-fg); background: linear-gradient(140deg,rgb(var(--accent-rgb,239 68 68)/.32),rgb(var(--accent-rgb,239 68 68)/.10)); border: 1px solid rgb(var(--accent-rgb,239 68 68)/.42); box-shadow: inset 0 1px 0 rgb(255 255 255/.24); }
+.erp-header-identity-copy { max-width: 9rem; min-width: 0; }
+.erp-header-identity-copy p, .erp-header-identity-copy span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.erp-header-identity-copy p { font-size: .8rem; line-height: 1.25; font-weight: 650; }
+.erp-header-identity-copy span { font-size: .66rem; color: var(--header-muted); margin-top: .13rem; }
+.erp-header-status { display:flex; flex-wrap:wrap; gap:.35rem .65rem; padding: 0 1.5rem .55rem; font-size:.72rem; font-weight: 650; }
+.erp-header-status span { background: var(--header-control); border: 1px solid var(--header-line); border-radius: .5rem; padding: .25rem .5rem; }
+html[data-theme='light'] .portal-root .erp-glass-header {
+  --header-fg: #172237; --header-muted: #4c5b70; --header-line: rgb(53 73 103 / .19);
+  --header-control: rgb(255 255 255 / .58); --header-popover: rgb(249 251 255 / .98);
+}
+@media (min-width:1024px) and (max-width:1199px) {
+  .erp-header-identity-copy { display:none; }
+  .erp-header-key { display:none; }
+}
+@media (max-width:1023px) {
+  .portal-root .erp-glass-header { height: auto; min-height: 0; padding: 0; }
+  .portal-root .erp-glass-header > .erp-header-bar { padding:.6rem .75rem; min-height: 3.85rem; gap:.5rem; }
+  .portal-root .erp-glass-header .erp-header-context { gap:.5rem; flex:1 1 auto; }
+  .erp-header-logo { display:block; }
+  .erp-header-scope { display:none; }
+  .erp-header-search { flex:0 0 auto; min-width: 0; max-width:none; }
+  .erp-header-search-trigger { display: inline-grid; }
+  .erp-header-search-content { display:none; position:absolute; top:calc(100% + .4rem); left:.5rem; right:.5rem; width:auto; background:var(--header-popover); border:1px solid var(--header-line); border-radius:1rem; padding:.5rem; box-shadow:0 15px 35px rgb(0 0 0/.3); z-index:60; }
+  .erp-header-search { position:static; }
+  .erp-header-search[data-open='true'] .erp-header-search-content { display:block; }
+  .erp-header-search-close { display:block; }
+  .erp-header-key { display:none; }
+  .erp-header-search-results { position:static; min-width:0; box-shadow:none; border:0; padding:.2rem 0 0; background:transparent; backdrop-filter:none; max-height: min(18rem, 45dvh); }
+  .erp-header-actions, .erp-header-action-group { gap:.3rem; }
+  .portal-root .erp-glass-header .erp-header-actions { gap:.4rem; }
+  .erp-header-identity { padding-left:.4rem; }
+  .portal-root .erp-glass-header .erp-header-action-group > .relative { position:static; }
+  .portal-root .erp-glass-header .erp-header-icon,
+  .portal-root .erp-glass-header .erp-header-action-group button[aria-label='Notifications'] {
+    width:2.5rem; height:2.5rem; min-width:2.5rem; min-height:2.5rem; padding:0;
+  }
+  .erp-header-status { padding:0 .75rem .5rem; }
+}
+@media (max-width:639px) {
+  .erp-header-context-copy, .erp-header-identity-copy { display:none; }
+  .portal-root .erp-glass-header .erp-header-context { flex:1 1 auto; gap:.35rem; }
+  .erp-header-identity { border:none; padding:0; }
+  .erp-header-avatar { width:2rem; height:2rem; }
+}
+@media (max-width:359px) {
+  .portal-root .erp-glass-header > .erp-header-bar { padding:.5rem .45rem; gap:.25rem; }
+  .portal-root .erp-glass-header .erp-header-icon,
+  .portal-root .erp-glass-header .erp-header-action-group button[aria-label='Notifications'] {
+    width:2.25rem; height:2.25rem; min-width:2.25rem; min-height:2.25rem; border-radius:.75rem;
+  }
+  .erp-header-logo { width:1.75rem; height:1.75rem; }
+  .erp-header-avatar { width:1.8rem; height:1.8rem; }
+  .portal-root .erp-glass-header .erp-header-actions, .erp-header-action-group { gap:.2rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .erp-header-icon { transition:none; }
+}
+/* Keep the conversation composer sized for typing on small phones.
+   The source order and all existing upload, camera, mic, and send actions stay intact. */
+@media (max-width:479px) {
+  .portal-root form > div:has(> textarea[aria-label='Write a message']) {
+    display:grid; grid-template-columns: repeat(3, 2.75rem) 1fr 2.75rem; gap:.25rem; align-items:center;
+  }
+  .portal-root form > div:has(> textarea[aria-label='Write a message']) > textarea {
+    grid-row:1; grid-column:1 / -1; width:100%; min-height:3rem;
+  }
+  .portal-root form > div:has(> textarea[aria-label='Write a message']) > button[aria-label='Send message'] { grid-column:5; }
+}
+
+/* Light mode is a soft satin / warm-grey glass, not a bright white canvas.
+   Neutral tinted layers reduce display glare while keeping ink contrast high. */
+html[data-theme='light'] .portal-root {
+  --klu-glass-surface: linear-gradient(145deg, rgb(230 229 223 / .77), rgb(211 217 220 / .58) 85%);
+  --klu-glass-chrome: linear-gradient(145deg, rgb(226 225 218 / .71), rgb(197 207 214 / .50));
+  --klu-glass-rim: rgb(247 245 237 / .72);
+  --klu-glass-rim-shadow: inset 0 1px 0 rgb(249 247 239 / .78), inset 0 -1px 0 rgb(49 66 84 / .13);
+  --klu-glass-shadow: 0 18px 48px -25px rgb(56 68 84 / .36), 0 2px 8px rgb(41 57 86 / .08);
+  background-color: #d0d2cf;
+  background-image:
+    radial-gradient(ellipse 72% 69% at -7% 5%, rgb(var(--accent-rgb,239 68 68)/.12), transparent 74%),
+    radial-gradient(ellipse 68% 63% at 110% 85%, rgb(81 113 145/.15), transparent 72%),
+    linear-gradient(150deg, #dedcd4, #d2d6d6 53%, #c4cdd4);
+}
+html[data-theme='light'] .portal-root .portal-sidebar,
+html[data-theme='light'] .portal-root > .relative.z-10 > main {
+  background-image: var(--klu-glass-chrome);
+}
+html[data-theme='light'] .portal-root .portal-header {
+  background: linear-gradient(145deg, rgb(229 227 218 / .75), rgb(211 217 220 / .55));
+  box-shadow: inset 0 1px 0 rgb(244 242 235 / .74), 0 6px 18px -14px rgb(41 57 86/.28);
+}
+html[data-theme='light'] .portal-root .erp-glass-header {
+  --header-fg: #1f2937; --header-muted: #475569;
+  --header-line: rgb(53 73 103 / .21); --header-control: rgb(230 230 225 / .63);
+  --header-popover: rgb(226 228 224 / .98);
+}
+html[data-theme='light'] .portal-root .erp-glass-header [role='dialog'],
+html[data-theme='light'] .portal-root [class*='bg-slate-950'],
+html[data-theme='light'] .portal-root [class*='bg-\[\#0b0b0f\]'],
+html[data-theme='light'] .portal-root [class*='bg-\[\#0a0a'],
+html[data-theme='light'] .portal-root [class*='bg-\[\#050507\]'] {
+  background-color: #e3e4e0 !important;
+}
+html[data-theme='light'] .portal-root select,
+html[data-theme='light'] .portal-root select option,
+html[data-theme='light'] .portal-root select optgroup {
+  background-color: #e5e6e2 !important;
+}
+html[data-theme='light'] .portal-root :is(.liquid-glass-card,.spatial-surface,.glass-morphism),
+html[data-theme='light'] .portal-root :is(div,section,article):is(.rounded-3xl,.rounded-\[2rem\])[class*='bg-white/'][class*='border']:not(.fixed) {
+  border-color: rgb(242 240 232 /.7);
+  box-shadow: var(--klu-glass-shadow), var(--klu-glass-rim-shadow);
+}
+html[data-theme='light'] .portal-root .liquid-glass-card:hover { border-color: rgb(248 246 238/.85); }
+html[data-theme='light'] .login-polish .login-card-polish,
+html[data-theme='light'] .login-polish .login-logo-panel {
+  background: linear-gradient(145deg, rgb(226 225 219/.89), rgb(210 216 220/.66));
+  border-color: rgb(244 243 235/.79);
+}
+@media(max-width:1023px) {
+  html[data-theme='light'] .portal-root .portal-sidebar { background-color:#dfe0da; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  html[data-theme='light'] .portal-root .portal-sidebar,
+  html[data-theme='light'] .portal-root > .relative.z-10 > main,
+  html[data-theme='light'] .portal-root :is(.liquid-glass-card,.spatial-surface) {
+    background:#e2e3df; border-color:#64748b;
+  }
+}
+
+/* Slow drifting optical forms are part of the backdrop, never an interactive
+   overlay. Static gradients are kept on mobile and reduced-motion devices. */
+.portal-root.erp-ambient-canvas::before,
+.portal-root.erp-ambient-canvas::after {
+  width: clamp(14rem, 43vw, 36rem);
+  height: clamp(14rem, 43vw, 36rem);
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: .75;
+}
+.portal-root.erp-ambient-canvas::before {
+  top: -13vw;
+  left: 7%;
+  background:
+    radial-gradient(ellipse 58% 46% at 35% 27%, rgb(255 211 202 / .12), transparent 96%),
+    radial-gradient(circle at 50% 50%, rgb(var(--accent-rgb,239 68 68)/.22) 5%, rgb(var(--accent-rgb,239 68 68)/.14) 54%, rgb(255 175 162/.055) 65%, transparent 72%);
+}
+.portal-root.erp-ambient-canvas::after {
+  right: -8%;
+  bottom: -11vw;
+  background:
+    radial-gradient(ellipse 60% 55% at 35% 28%, rgb(181 207 255/.13), transparent 96%),
+    radial-gradient(circle at 50% 50%, rgb(96 128 210/.25) 5%, rgb(87 113 184/.16) 54%, rgb(178 201 242/.065) 64%, transparent 72%);
+}
+html[data-theme='light'] .portal-root.erp-ambient-canvas::before {
+  background:
+    radial-gradient(ellipse 58% 46% at 35% 27%, rgb(250 237 226/.36), transparent 96%),
+    radial-gradient(circle at 50% 50%, rgb(var(--accent-rgb,239 68 68)/.11) 5%, rgb(var(--accent-rgb,239 68 68)/.075) 54%, rgb(251 222 212/.12) 65%, transparent 72%);
+}
+html[data-theme='light'] .portal-root.erp-ambient-canvas::after {
+  background:
+    radial-gradient(ellipse 60% 55% at 35% 28%, rgb(232 239 248/.45), transparent 96%),
+    radial-gradient(circle at 50% 50%, rgb(75 117 170/.19) 5%, rgb(104 140 182/.11) 54%, rgb(224 234 245/.14) 64%, transparent 72%);
+}
+@keyframes klu-glass-drift {
+  from, to { transform: translate3d(0,0,0) scale(.97); }
+  50% { transform: translate3d(6vw, 4vh, 0) scale(1.08); }
+}
+@keyframes klu-glass-drift-reverse {
+  from, to { transform: translate3d(0,0,0) scale(1.02); }
+  50% { transform: translate3d(-7vw, -4vh, 0) scale(.94); }
+}
+@media (min-width:1024px) and (prefers-reduced-motion:no-preference) {
+  .portal-root.erp-ambient-canvas::before { animation: klu-glass-drift 26s ease-in-out infinite; }
+  .portal-root.erp-ambient-canvas::after { animation: klu-glass-drift-reverse 31s ease-in-out infinite; }
+}
+@media (max-width:1023px), (prefers-reduced-motion:reduce), (prefers-reduced-transparency:reduce), (prefers-contrast:more) {
+  .portal-root.erp-ambient-canvas::before,
+  .portal-root.erp-ambient-canvas::after { animation:none; }
+}
+@media (max-width:1023px) {
+  .portal-root.erp-ambient-canvas::before { top:-5rem; left:-5rem; }
+  .portal-root.erp-ambient-canvas::after { right:-6rem; bottom:-5rem; }
+}
+@media (forced-colors:active) {
+  .portal-root.erp-ambient-canvas::before,
+  .portal-root.erp-ambient-canvas::after { display:none; }
+}
+
+/* Inherited text on the message canvas must switch with the material, too. */
+html[data-theme='light'] .portal-root.erp-ambient-canvas { color:#1d2939; }
+html[data-theme='light'] .portal-root .text-slate-100:not(.bg-red-600) { color:#243247 !important; }
+html[data-theme='light'] .portal-root .text-indigo-300 { color:#4338ca !important; }
+html[data-theme='light'] .portal-root [role='dialog'][aria-label='Camera'] > .bg-slate-900,
+html[data-theme='light'] .portal-root [role='dialog'][aria-label='Record voice message'] > .bg-slate-900,
+html[data-theme='light'] .portal-root div.bg-slate-900:has(button[aria-label='Close members']) {
+  background:#e3e4e0; color:#1d2939 !important;
+}
+html[data-theme='light'] .portal-root [role='dialog'][aria-label='Record voice message'] .bg-slate-800,
+html[data-theme='light'] .portal-root [role='dialog'][aria-label='Record voice message'] button.bg-slate-700,
+html[data-theme='light'] .portal-root [role='dialog'][aria-label='Camera'] button.bg-slate-700 { background:#c7cfce; color:#1d2939; }
+
+/* User-selected material: authentic liquid glass is exclusive to Login.
+   The ERP, landing and registration keep their current layout and functionality
+   but use calm, opaque surfaces. The ambient background is just decoration. */
+#root:not(:has(.login-card-polish)) :is(.glass,.glass-morphism,.glossy-panel,.liquid-glass-card,.spatial-surface,[class*='backdrop-blur'],[class*='backdrop-saturate']) {
+  -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
+}
+#root:not(:has(.login-card-polish)) :is(.glass,.glass-morphism,.glossy-panel,.liquid-glass-card,.spatial-surface) {
+  background:#1b2432;
+  border-color:#2f3a49;
+  box-shadow:0 6px 20px rgb(0 0 0/.16);
+  transform-style:flat;
+}
+#root:not(:has(.login-card-polish)) :is(.liquid-glass-card,.spatial-surface,.glossy-panel)::before {
+  display:none;
+}
+#root:not(:has(.login-card-polish)) .liquid-glass-card:hover {
+  transform:none;
+  border-color:#465368;
+  box-shadow:0 8px 22px rgb(0 0 0/.15);
+}
+.portal-root.erp-ambient-canvas {
+  background-color:#101621;
+  background-image:none;
+  color:#e5eaf2;
+}
+.portal-root.erp-ambient-canvas::before {
+  opacity:.43;
+  background:radial-gradient(circle,rgb(var(--accent-rgb,239 68 68)/.29),transparent 70%);
+}
+.portal-root.erp-ambient-canvas::after {
+  opacity:.44;
+  background:radial-gradient(circle,rgb(82 112 172/.34),transparent 70%);
+}
+.portal-root .portal-sidebar,
+.portal-root > .relative.z-10 > main {
+  background:#151d2a !important;
+  border:1px solid #2b3645;
+  box-shadow:0 8px 26px rgb(0 0 0/.18);
+  -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
+}
+.portal-root .portal-header,
+.portal-root .erp-glass-header {
+  background:#1a2432 !important;
+  border-bottom-color:#303d4e;
+  box-shadow:none;
+  --header-fg:#e8edf5;
+  --header-muted:#a8b4c7;
+  --header-line:#3a4759;
+  --header-control:#253141;
+  --header-popover:#1b2534;
+}
+.portal-root :is(.liquid-glass-card,.spatial-surface,.glass-morphism,.glossy-panel),
+.portal-root :is(div,section,article):is(.rounded-3xl,.rounded-\[2rem\])[class*='bg-white/'][class*='border']:not(.fixed) {
+  background:#1d2837 !important;
+  border-color:#354152;
+  box-shadow:0 4px 14px rgb(0 0 0/.12);
+  -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
+}
+.portal-root .liquid-glass-card:hover { transform:none; border-color:#4b596c; box-shadow:0 5px 15px rgb(0 0 0/.15); }
+.portal-root :is(button,a).bg-red-600,
+.portal-root .portal-sidebar nav .bg-red-600,
+.portal-root .liquid-crimson-pill {
+  background-image:none !important;
+  box-shadow:none;
+}
+html[data-accent] .portal-root .liquid-crimson-pill,
+html[data-accent] .portal-root :is(button,a).bg-red-600 {
+  background-color:color-mix(in srgb,var(--accent-color,#ef4444),#000 22%) !important;
+}
+.portal-root .portal-header button:where([aria-label]),
+.portal-root .portal-sidebar nav :is(a,button):not(.bg-red-600):not([aria-current='page']):hover,
+.portal-root .erp-header-search-field,
+.portal-root .erp-header-avatar,
+.portal-root .erp-header-icon {
+  background-image:none;
+  box-shadow:none;
+}
+.portal-root .erp-header-search-results,
+.portal-root .erp-header-search-content,
+.portal-root .erp-appearance-dialog,
+.portal-root .portal-header [role='dialog'] {
+  -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
+  box-shadow:0 9px 26px rgb(0 0 0/.24);
+}
+.portal-root .erp-header-search-content { box-shadow:none; }
+.portal-root .erp-header-avatar { background-color:#3a303e; border-color:#605064; }
+.portal-root .erp-header-icon[aria-current='page'],
+.portal-root .erp-header-icon[aria-expanded='true'] { background-color:#403042; }
+.spatial-scene.dark:not(.portal-root):not(.login-polish) > nav.fixed {
+  background:#111722 !important;
+  box-shadow:0 3px 12px rgb(0 0 0/.19);
+  border-bottom-color:#303743;
+  -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
+}
+.spatial-scene.dark:not(.portal-root):not(.login-polish) [class*='backdrop-blur'] {
+  background-color:#18212d;
+  -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
+  box-shadow:0 5px 18px rgb(0 0 0/.24);
+}
+#root:not(:has(.login-card-polish)) .login-polish .glass {
+  background:#1b2432;
+  border-color:#354152;
+  box-shadow:0 6px 20px rgb(0 0 0/.18);
+}
+
+/* Solid light surfaces deliberately avoid intense pure-white glare. */
+html[data-theme='light'] .portal-root.erp-ambient-canvas {
+  background:#cdd2d3;
+  color:#1d2939;
+}
+html[data-theme='light'] .portal-root.erp-ambient-canvas::before {
+  opacity:.46; background:radial-gradient(circle,rgb(var(--accent-rgb,239 68 68)/.17),transparent 70%);
+}
+html[data-theme='light'] .portal-root.erp-ambient-canvas::after {
+  opacity:.46; background:radial-gradient(circle,rgb(75 117 170/.27),transparent 70%);
+}
+html[data-theme='light'] .portal-root .portal-sidebar,
+html[data-theme='light'] .portal-root > .relative.z-10 > main {
+  background:#dce0de !important;
+  border-color:#b9c2c1;
+  box-shadow:0 6px 20px rgb(49 64 75/.13);
+}
+html[data-theme='light'] .portal-root .portal-header,
+html[data-theme='light'] .portal-root .erp-glass-header {
+  background:#d4d9d7 !important;
+  border-bottom-color:#b4bfbe;
+  box-shadow:none;
+  --header-fg:#1d2939;
+  --header-muted:#475569;
+  --header-line:#b3bebe;
+  --header-control:#dfe3df;
+  --header-popover:#e1e4df;
+}
+html[data-theme='light'] #root:not(:has(.login-card-polish)) :is(.glass,.glass-morphism,.glossy-panel,.liquid-glass-card,.spatial-surface) {
+  background:#e4e6e1;
+  border-color:#bcc6c3;
+  box-shadow:0 4px 14px rgb(53 68 84/.09);
+}
+html[data-theme='light'] .portal-root :is(.liquid-glass-card,.spatial-surface,.glass-morphism,.glossy-panel),
+html[data-theme='light'] .portal-root :is(div,section,article):is(.rounded-3xl,.rounded-\[2rem\])[class*='bg-white/'][class*='border']:not(.fixed) {
+  background:#e2e5e0 !important;
+  border-color:#bbc5c2;
+  box-shadow:0 4px 12px rgb(53 68 84/.10);
+}
+html[data-theme='light'] .portal-root .liquid-glass-card:hover { border-color:#9baaa8; box-shadow:0 5px 13px rgb(53 68 84/.14); }
+html[data-theme='light'] .portal-root .erp-header-avatar { background:#d5c9c9; border-color:#bdaaad; color:#283343; }
+html[data-theme='light'] .portal-root .erp-header-icon[aria-current='page'],
+html[data-theme='light'] .portal-root .erp-header-icon[aria-expanded='true'] { background-color:#d9c9c8; }
+@media (max-width:1023px) {
+  .portal-root .erp-header-search-content { background:var(--header-popover); box-shadow:0 8px 22px rgb(0 0 0/.16); }
+}
+
+/* Keep a real, compiled optical filter on the sign-in page. Declaration order
+   matters because the stylesheet optimizer otherwise drops the standard form. */
+.login-polish:has(.login-card-polish) :is(.login-card-polish,.login-logo-panel) {
+  -webkit-backdrop-filter:blur(20px) saturate(150%);
+  backdrop-filter:blur(20px) saturate(150%);
+}
+@supports (backdrop-filter:url("#klu-glass-lens")) {
+  @media (min-width:1024px) and (prefers-reduced-motion:no-preference) {
+    .login-polish:has(.login-card-polish) .login-card-polish {
+      backdrop-filter:blur(13px) saturate(155%) url("#klu-glass-lens");
+    }
+  }
+}
+@media (prefers-reduced-transparency:reduce), (prefers-contrast:more), (forced-colors:active) {
+  .login-polish:has(.login-card-polish) :is(.login-card-polish,.login-logo-panel) {
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+  }
+}
+
+
+/* Restore the earlier rich dark visual palette with opaque, non-refractive
+   surfaces. The old colour composition and radii remain; true optical glass
+   stays exclusive to the sign-in screen. */
+html[data-theme='dark'] .portal-root.erp-ambient-canvas {
+  background-color:#0b111e;
+  background-image:
+    radial-gradient(ellipse 55% 80% at -7% 5%, rgb(var(--accent-rgb,239 68 68)/.25),transparent 74%),
+    radial-gradient(ellipse 58% 58% at 108% 77%,rgb(53 74 133/.35),transparent 72%),
+    radial-gradient(ellipse 55% 35% at 59% -10%,rgb(90 123 155/.19),transparent 75%),
+    linear-gradient(150deg,#111724,#090d17 52%,#13192c);
+  color:#e4eaf3;
+}
+html[data-theme='dark'] .portal-root .portal-sidebar {
+  background:linear-gradient(145deg,#2a2330 0%,#171b29 43%,#101522 82%) !important;
+  border-color:rgb(255 255 255/.16);
+  box-shadow:0 18px 42px -20px rgb(0 0 0/.48);
+}
+html[data-theme='dark'] .portal-root > .relative.z-10 > main {
+  background:linear-gradient(145deg,#28232e 0%,#161925 34%,#111725 72%,#171d2f) !important;
+  border-color:rgb(255 255 255/.16);
+  box-shadow:0 18px 42px -20px rgb(0 0 0/.48);
+}
+html[data-theme='dark'] .portal-root .portal-header,
+html[data-theme='dark'] .portal-root .erp-glass-header {
+  background:linear-gradient(130deg,#342a35,#232432 47%,#171d2a) !important;
+  border-bottom-color:rgb(255 255 255/.13);
+  --header-fg:#edf2fa;
+  --header-muted:#a7b4c8;
+  --header-line:#434553;
+  --header-control:#2b303e;
+  --header-popover:#1b2230;
+}
+html[data-theme='dark'] .portal-root :is(.liquid-glass-card,.spatial-surface,.glass-morphism,.glossy-panel),
+html[data-theme='dark'] .portal-root :is(div,section,article):is(.rounded-3xl,.rounded-\[2rem\])[class*='bg-white/'][class*='border']:not(.fixed) {
+  background:linear-gradient(145deg,#302b35,#202430 58%,#22283a) !important;
+  border-color:rgb(255 255 255/.15);
+  box-shadow:0 8px 22px -10px rgb(0 0 0/.38);
+}
+html[data-theme='dark'] .portal-root .liquid-glass-card:hover {
+  border-color:rgb(255 255 255/.24);
+  box-shadow:0 9px 25px -12px rgb(0 0 0/.48);
+}
+html[data-theme='dark'] .portal-root .erp-header-avatar {
+  background-color:#40313e;
+  border-color:#665065;
+}

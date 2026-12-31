@@ -10,7 +10,7 @@ const DashboardInsightsPanel = ({ insights = [], loading }) => (
           <Sparkles size={16} className="text-red-500" aria-hidden="true" />
           Live Observations
         </h2>
-        <p className="mt-0.5 text-xs text-slate-400">Generated directly from stored ERP records.</p>
+        
       </div>
     </div>
 
@@ -34,7 +34,7 @@ const DashboardInsightsPanel = ({ insights = [], loading }) => (
         ))}
       </div>
     ) : (
-      <p className="text-xs text-slate-400 py-4">Observations will appear as records are created.</p>
+      <p className="text-xs text-slate-400 py-4">No insights yet.</p>
     )}
   </Card>
 );

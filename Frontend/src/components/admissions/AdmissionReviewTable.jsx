@@ -14,8 +14,24 @@ export default function AdmissionReviewTable({
   onViewDocument,
 }) {
   const [draft, setDraft] = useState({});
-  const change = (id, key, value) =>
+  const [feedback, setFeedback] = useState({});
+  const setMessage = (id, message) => setFeedback(old => ({ ...old, [id]: message }));
+  const change = (id, key, value) => {
     setDraft((old) => ({ ...old, [id]: { ...old[id], [key]: value } }));
+    setMessage(id, '');
+  };
+  const saveVerification = async (application, review) => {
+    if (!review.identityReviewed || !review.academicsReviewed || !review.eligibilityReviewed || (review.note || '').trim().length < 8) {
+      setMessage(application.id, 'Tick all three review checks and enter an evidence note of at least 8 characters before saving.');
+      return;
+    }
+    setMessage(application.id, '');
+    try {
+      await onVerify(application, { identityReviewed: true, academicsReviewed: true, eligibilityReviewed: true, note: review.note.trim() });
+    } catch (err) {
+      setMessage(application.id, err?.message || 'Verification could not be saved. Please try again.');
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -26,8 +42,7 @@ export default function AdmissionReviewTable({
       {rows.map((a) => {
         const d = draft[a.id] || {};
         const fresh = a.status === 'APPLIED';
-        const allChecked =
-          d.identityReviewed && d.academicsReviewed && d.eligibilityReviewed && d.note?.trim().length >= 8;
+        const checkedCount = ['identityReviewed','academicsReviewed','eligibilityReviewed'].filter(key => d[key]).length;
         return (
           <Card key={a.id} className="p-5 space-y-4 border-white/10">
             <div className="flex flex-wrap items-start justify-between gap-4">
@@ -99,9 +114,10 @@ export default function AdmissionReviewTable({
                   ['academicsReviewed', 'Academic certificates reviewed (10th / 12th Marksheet)'],
                   ['eligibilityReviewed', 'Eligibility reviewed against applicable criteria'],
                 ].map(([k, label]) => (
-                  <label key={k} className="flex items-center gap-2 text-sm">
+                  <label key={k} className="flex items-start gap-2 text-sm">
                     <input
                       type="checkbox"
+                      className="shrink-0 mt-1 h-5 w-5 accent-red-600"
                       checked={!!d[k]}
                       disabled={!canEdit}
                       onChange={(e) => change(a.id, k, e.target.checked)}
@@ -119,19 +135,20 @@ export default function AdmissionReviewTable({
                     rows={2}
                   />
                 </label>
-                <button
-                  type="button"
-                  disabled={!canEdit || !allChecked || busy === a.id}
-                  onClick={() => onVerify(a, d)}
-                  className="rounded-xl px-4 py-2 bg-red-600 disabled:opacity-40 text-sm font-bold flex items-center gap-2 w-fit"
-                >
-                  <ShieldCheck size={16} /> Record verification
-                </button>
+                <div className="sm:col-span-2 space-y-2">
+                  <p className="text-xs text-slate-400">{checkedCount}/3 review checks completed · {Math.min(8,(d.note || '').trim().length)}/8 minimum note characters</p>
+                  {!canEdit && <p role="alert" className="text-sm text-amber-300">This account does not have permission to edit admission verification.</p>}
+                  {feedback[a.id] && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{feedback[a.id]}</p>}
+                  <button type="button" disabled={!canEdit || busy === a.id} onClick={() => saveVerification(a,d)}
+                    className="rounded-xl px-4 py-3 bg-red-600 disabled:opacity-40 text-sm font-bold flex items-center gap-2 w-full sm:w-fit">
+                    <ShieldCheck size={16} className="shrink-0" /> {busy === a.id ? 'Saving verification…' : 'Save verification'}
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="space-y-3">
                 <p className="text-xs text-slate-400">
-                  Verified by <span className="font-bold text-white">{a.verifiedBy}</span>. A different authorized officer (Admin or another Admission officer) must approve.
+                  Verification saved by <span className="font-bold text-white">{a.verifiedBy}</span>. A different authorized officer (Admin or another Admission officer) must approve.
                 </p>
                 {canApprove && username !== a.verifiedBy && (
                   <div className="flex flex-wrap gap-3 items-end">

@@ -1,3 +1,4 @@
+import RecordDetails from '../ui/RecordDetails.jsx';
 import React from 'react';
 import { Download, Edit2, Trash2 } from 'lucide-react';
 import API_BASE_URL from '../../config';
@@ -65,7 +66,10 @@ const MaterialList = ({
               )}
             </div>
           </div>
-          {m.description && <p className="text-xs text-slate-300">{m.description}</p>}
+          {m.description && <p className="text-xs text-slate-300 line-clamp-3">{m.description}</p>}
+          <RecordDetails title={m.title} fields={[
+            {label:'Material type',value:m.materialType},{label:'Course',value:m.courseName || 'General'},{label:'Uploaded by',value:m.uploadedBy},{label:'Description',value:m.description},{label:'Original file name',value:m.originalFileName},{label:'External URL',value:m.externalUrl}
+          ]}/>
           {m.originalFileName && <p className="text-[10px] font-mono text-emerald-400">File: {m.originalFileName}</p>}
           {m.externalUrl && (
             <a href={m.externalUrl} target="_blank" rel="noreferrer" className="text-[11px] text-sky-400 hover:underline block truncate">

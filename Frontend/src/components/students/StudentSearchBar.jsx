@@ -126,7 +126,7 @@ const StudentSearchBar = ({
                   }`}
                 >
                   <span className="font-mono font-bold">{s.institutionalId}</span>
-                  <span className="font-semibold truncate flex-1">{s.name}</span>
+                  <span className="font-semibold break-words flex-1">{s.name}</span>
                   <span className="text-[10px] opacity-75">{s.department || '—'}</span>
                 </button>
               ))

@@ -35,9 +35,23 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
     @Value("${app.jwt.secret:nexus-erp-dev-default-jwt-secret-key-2026-32b}")
     private String jwtSecret;
 
+    @Value("${app.gateway.delegate-auth:false}")
+    private boolean delegateAuth;
+
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         ServerHttpRequest request = exchange.getRequest();
+        if (delegateAuth) {
+            // The cloud gateway routes to the existing Spring Security backend.
+            // Keep the caller's JWT; do not trust or forward client-supplied identity headers.
+            ServerHttpRequest sanitized = request.mutate().headers(headers -> {
+                for (String name : List.of("X-User-Id", "X-User-Role", "X-Data-Scope",
+                        "X-Department-Id", "X-Service-Scope", "X-Duty-Tags")) {
+                    headers.remove(name);
+                }
+            }).build();
+            return chain.filter(exchange.mutate().request(sanitized).build());
+        }
         if (request.getMethod() == HttpMethod.OPTIONS) {
             return chain.filter(exchange);
         }

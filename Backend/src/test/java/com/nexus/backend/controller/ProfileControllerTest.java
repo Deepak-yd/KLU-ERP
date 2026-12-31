@@ -176,9 +176,14 @@ class ProfileControllerTest {
         when(overrideRepo.existsByUserId(20L)).thenReturn(false);
         when(extendedRepo.findByUserId(20L)).thenReturn(Optional.empty());
         when(disciplineRepo.findByUserIdOrderByCreatedAtDesc(20L)).thenReturn(List.of());
-        when(userRepo.findByRole(Role.STUDENT)).thenReturn(List.of());
-        when(gatePassRepo.countByStatus("REQUESTED")).thenReturn(3L);
-        when(gatePassRepo.findTop5ByOrderByOutTimeDesc()).thenReturn(List.of());
+        User resident=User.builder().username("RESIDENT").role(Role.STUDENT).hostelBlock("Tulip Block").build();
+        User outsider=User.builder().username("OUTSIDER").role(Role.STUDENT).hostelBlock("Other Block").build();
+        when(userRepo.findByRole(Role.STUDENT)).thenReturn(List.of(resident,outsider));
+        when(userRepo.findByUsername("RESIDENT")).thenReturn(Optional.of(resident));
+        when(userRepo.findByUsername("OUTSIDER")).thenReturn(Optional.of(outsider));
+        when(gatePassRepo.findAll()).thenReturn(List.of(
+                HostelGatePass.builder().studentUsername("RESIDENT").hostelBlock("Tulip Block").status("REQUESTED").build(),
+                HostelGatePass.builder().studentUsername("OUTSIDER").hostelBlock("Other Block").status("REQUESTED").build()));
 
         ProfileController controller = buildController(
                 facultyRepo, studentRepo, userRepo, gatePassRepo, packageRepo, courseRepo,
@@ -187,7 +192,7 @@ class ProfileControllerTest {
 
         ProfileResponse wardenRes = controller.getMyProfile(principal("WRD0001"));
         assertEquals("WARDEN", wardenRes.role());
-        assertEquals(3L, wardenRes.pendingHostelPassesCount());
+        assertEquals(1L, wardenRes.pendingHostelPassesCount());
 
         when(encoder.matches("old123", "encoded-old")).thenReturn(true);
         when(encoder.encode("new123")).thenReturn("encoded-new");

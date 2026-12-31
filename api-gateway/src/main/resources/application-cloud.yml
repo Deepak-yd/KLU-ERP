@@ -1,0 +1,51 @@
+# Cloud deployment: real Gateway + Eureka registration with the existing
+# consolidated ERP backend. Keep the live Vercel path unchanged until verified.
+server:
+  port: ${PORT:10000}
+  address: 0.0.0.0
+spring:
+  cloud:
+    gateway:
+      httpclient:
+        connect-timeout: 10000
+        response-timeout: 90s
+      routes:
+        - id: hosted-erp-backend
+          uri: ${ERP_BACKEND_URL}
+          predicates:
+            - Path=/api/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: hostedErpCb
+                fallbackUri: forward:/fallback/hosted-erp-backend
+eureka:
+  instance:
+    hostname: ${RENDER_EXTERNAL_HOSTNAME:localhost}
+    prefer-ip-address: false
+    secure-port: 443
+    secure-port-enabled: true
+    non-secure-port-enabled: false
+    home-page-url: https://${RENDER_EXTERNAL_HOSTNAME:localhost}/
+    health-check-url: https://${RENDER_EXTERNAL_HOSTNAME:localhost}/actuator/health
+    status-page-url: https://${RENDER_EXTERNAL_HOSTNAME:localhost}/actuator/health
+  client:
+    registry-fetch-interval-seconds: 20
+app:
+  jwt:
+    secret: ${APP_JWT_SECRET:}
+  gateway:
+    delegate-auth: true
+resilience4j:
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 95s
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  health:
+    discovery:
+      enabled: false

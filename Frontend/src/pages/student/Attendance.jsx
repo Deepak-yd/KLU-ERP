@@ -155,6 +155,8 @@ const StudentAttendance = () => {
         semesterTerm={semesterTerm}
         onChangeAcademicYear={setAcademicYear}
         onChangeSemesterTerm={setSemesterTerm}
+        onSearch={loadAttendance}
+        onReset={()=>{setAcademicYear(ACADEMIC_YEARS[0]);setSemesterTerm(SEMESTER_TERMS[0]);setSelectedCourseCode("ALL");}}
         extraControls={
           <label className="block min-w-[220px] flex-1 sm:flex-none sm:w-72">
             <span className="mb-1.5 flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400">

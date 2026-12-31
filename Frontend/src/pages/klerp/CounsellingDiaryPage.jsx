@@ -1,3 +1,4 @@
+import RecordDetails from '../../components/ui/RecordDetails.jsx';
 import React, { useEffect, useState } from 'react';
 import { HeartHandshake, Plus } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
@@ -53,7 +54,7 @@ const CounsellingDiaryPage = () => {
       <div>
         <p className="text-xs font-bold uppercase tracking-widest text-red-500">Mentoring &amp; Advisory</p>
         <h1 className="text-3xl font-black tracking-tight text-white">Student Counselling Diary</h1>
-        <p className="text-sm text-slate-400">Chronological mentor-student and parent interaction records (confidential to Mentor &amp; Ward).</p>
+        <p className="text-sm text-slate-400">Private mentor and student records.</p>
       </div>
 
       {error && <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</div>}
@@ -142,7 +143,7 @@ const CounsellingDiaryPage = () => {
                   <td className="py-3 pr-3">{entry.metaValue}</td>
                   <td className="py-3 pr-3">{entry.ownerUsername}</td>
                   <td className="py-3 pr-3">{entry.title}</td>
-                  <td className="py-3 pr-3 max-w-md">{entry.details}</td>
+                  <td className="py-3 pr-3 max-w-md"><p className="line-clamp-3">{entry.details}</p><RecordDetails title={`Counselling entry #${entry.id}`} className="mt-2" fields={[{label:'Reference number',value:entry.id},{label:'Academic year / semester',value:entry.metaValue},{label:'Recorded by',value:entry.ownerUsername},{label:'Category and interaction',value:entry.title},{label:'Discussion and remarks',value:entry.details},{label:'Status',value:entry.status}]}/></td>
                   <td className="py-3 font-semibold text-emerald-400">{entry.status}</td>
                 </tr>
               ))

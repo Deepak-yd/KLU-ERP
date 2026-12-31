@@ -1,3 +1,4 @@
+import RecordDetails from '../../components/ui/RecordDetails.jsx';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpen, CheckCircle2, ChevronRight, Search } from 'lucide-react';
@@ -7,6 +8,10 @@ import AcademicTermFilter from '../../components/academic/AcademicTermFilter.jsx
 import { apiFetch } from '../../utils/api.js';
 import { useRbac } from '../../context/RbacContext.jsx';
 import { buildTermLabel } from '../../utils/academicTerm.js';
+
+const courseDetails = course => [
+  {label:'Course code',value:course.courseCode || `CRS-${course.id}`},{label:'Course name',value:course.name},{label:'Category',value:course.category},{label:'Credits',value:course.credits || 3},{label:'Semester',value:course.semester},{label:'Instructor',value:course.instructor},{label:'Registration status',value:course.status || course.registrationStatus},{label:'Slot',value:course.slotCode},{label:'Days',value:course.dayPattern},{label:'Time',value:course.timeFrame},{label:'Room',value:course.room},{label:'Description',value:course.description}
+];
 
 const CourseList = () => {
   const { rbac,can,suspended } = useRbac();
@@ -212,6 +217,7 @@ const CourseList = () => {
                         {course.room && <p>Room: {course.room}</p>}
                       </div>
 
+                      <RecordDetails title={course.name} fields={courseDetails(course)} />
                       <Link
                         to={`/portal/lms/player/${course.id}`}
                         className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white/10 hover:bg-red-600 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white transition-colors"
@@ -270,6 +276,7 @@ const CourseList = () => {
                         </p>
                       )}
                     </div>
+                    <RecordDetails title={course.name} fields={courseDetails(course)} />
                   </Card>
                 ))}
               </div>

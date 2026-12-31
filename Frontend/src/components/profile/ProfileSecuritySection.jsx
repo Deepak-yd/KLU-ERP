@@ -99,7 +99,7 @@ const ProfileSecuritySection = ({ profile }) => {
           </div>
           <div>
             <h3 className="text-sm font-black uppercase tracking-widest text-white">Change Password</h3>
-            <p className="mt-0.5 text-xs text-slate-400">Update your ERP sign-in password securely.</p>
+            <p className="mt-0.5 text-xs text-slate-400">Change password.</p>
           </div>
         </div>
 

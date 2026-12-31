@@ -107,7 +107,7 @@ const ExamHub = () => {
       <div>
         <p className="text-xs font-bold uppercase tracking-widest text-red-500">Examination Compliance Gate</p>
         <h1 className="text-3xl font-black tracking-tight text-white">Hallticket &amp; Admit Card</h1>
-        <p className="text-sm text-slate-400">Live 4-gate compliance check scoped by Academic Year &amp; Semester.</p>
+        <p className="text-sm text-slate-400">Hall ticket eligibility by semester.</p>
       </div>
 
       <AcademicTermFilter

@@ -1,16 +1,13 @@
 import React from 'react';
 import { Lock } from 'lucide-react';
 
-const PageHeader = ({ eyebrow, title, accent, subtitle, viewOnly = false, actions = null }) => (
+const PageHeader = ({ title, accent, subtitle, showSubtitle = false, viewOnly = false, actions = null }) => (
   <header className="flex flex-wrap items-end justify-between gap-4">
-    <div className="space-y-1.5">
-      {eyebrow && (
-        <p className="text-xs font-bold uppercase tracking-widest text-red-500">{eyebrow}</p>
-      )}
+    <div className="space-y-1.5 min-w-0">
       <h1 className="text-3xl font-black uppercase italic tracking-tight text-slate-900 dark:text-white">
         {title} {accent && <span className="text-red-600">{accent}</span>}
       </h1>
-      {subtitle && <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>}
+      {showSubtitle && subtitle && <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>}
     </div>
     <div className="flex flex-wrap items-center gap-3">
       {viewOnly && (

@@ -1,3 +1,4 @@
+import RecordDetails from '../ui/RecordDetails.jsx';
 import React, { useMemo, useState } from 'react';
 import { Search, Download, ArrowUpDown } from 'lucide-react';
 
@@ -12,6 +13,7 @@ export const SmartDataGrid = ({
   exportFilename = 'export.csv',
   canExport = true,
   emptyMessage = 'No records found.',
+  getDetails = null,
 }) => {
   const [query, setQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState('ALL');
@@ -125,18 +127,19 @@ export const SmartDataGrid = ({
                   ) : col.label}
                 </th>
               ))}
+              {getDetails && <th className="py-2.5 pr-4 whitespace-nowrap">Details</th>}
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={columns.length} className="py-6">
+                <td colSpan={columns.length+(getDetails?1:0)} className="py-6">
                   <div className="flex gap-3"><span className="liquid-shimmer" /><span className="liquid-shimmer" /></div>
                 </td>
               </tr>
             ) : paged.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="py-6 text-center text-slate-500">{emptyMessage}</td>
+                <td colSpan={columns.length+(getDetails?1:0)} className="py-6 text-center text-slate-500">{emptyMessage}</td>
               </tr>
             ) : (
               paged.map((row, idx) => (
@@ -146,6 +149,7 @@ export const SmartDataGrid = ({
                       {col.render ? col.render(row) : row[col.key]}
                     </td>
                   ))}
+                  {getDetails && <td className="py-3 pr-4"><RecordDetails {...getDetails(row)} /></td>}
                 </tr>
               ))
             )}

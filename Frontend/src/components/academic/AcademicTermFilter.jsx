@@ -11,6 +11,8 @@ const AcademicTermFilter = ({
   onChangeAcademicYear,
   onChangeSemesterTerm,
   extraControls = null,
+  onSearch,
+  onReset,
 }) => {
   const resolvedYears = includeAll && !yearOptions.includes('All Years')
     ? ['All Years', ...yearOptions]
@@ -58,6 +60,10 @@ const AcademicTermFilter = ({
       </label>
 
       {extraControls}
+      {(onSearch || onReset) && <div className="flex flex-wrap gap-2">
+        {onSearch && <button type="button" onClick={onSearch} className="rounded-xl bg-red-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-red-700">Search</button>}
+        {onReset && <button type="button" onClick={onReset} className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/10">Reset</button>}
+      </div>}
     </div>
   );
 };
