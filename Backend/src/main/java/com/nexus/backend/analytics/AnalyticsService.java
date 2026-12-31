@@ -149,7 +149,7 @@ public class AnalyticsService {
                 .count();
         Double attendanceRate = attendanceEligible == 0
                 ? fallbackAttendanceRate(scopedStudents)
-                : round(attended * 100.0 / attendanceEligible);
+                : Double.valueOf(round(attended * 100.0 / attendanceEligible));
 
         int attentionSubjects = (int) subjectMetrics.stream()
                 .filter(metric -> metric.attendanceRate() != null && metric.attendanceRate() < 75)
