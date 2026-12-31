@@ -19,11 +19,11 @@ def api(path,body=None,token=None,expected=(200,201),method=None):
  return data
 def login(u):return api('/api/auth/login',dict(username=u,password=pw))['token']
 def post(path,body=None,token=None,expected=(200,201)):return api(path,body,token,expected,'POST')
-def new(role,name):
- u=post('/api/admin/users',dict(name=name,username=name,role=role,password=pw,department='Computer Science',admissionYear=2026,email=name+'@example.invalid'),admin)
+def new(role,name,**fields):
+ u=post('/api/admin/users',dict(name=name,username=name,role=role,password=pw,department='Computer Science',admissionYear=2026,email=name+'@example.invalid',**fields),admin)
  return login(u['username'])
 admin=login('admin')
-st1=new('STUDENT','student-one');st2=new('STUDENT','student-two');ward=new('WARDEN','warden-one');fac=new('FACULTY','faculty-one');adm=new('ADMISSION','admission-one')
+st1=new('STUDENT','student-one',hostelBlock='Demo Block',roomNumber='A101');st2=new('STUDENT','student-two',hostelBlock='Other Block',roomNumber='B101');ward=new('WARDEN','warden-one',hostelBlock='Demo Block');fac=new('FACULTY','faculty-one');adm=new('ADMISSION','admission-one')
 h='/api/services/hostel/gate-passes'; now=datetime.datetime.now(zoneinfo.ZoneInfo('Asia/Kolkata')).replace(tzinfo=None)
 payload=dict(hostelBlock='Demo Block',roomNo='A101',reason='Fictional visit',outTime=(now+datetime.timedelta(hours=1)).isoformat(),expectedReturn=(now+datetime.timedelta(hours=3)).isoformat())
 post(h,{**payload,'expectedReturn':payload['outTime']},st1,(400,));post(h,payload,ward,(403,));p=post(h,payload,st1);purl=h+'/'+str(p['id']);post(purl+'/approve',token=st1,expected=(403,));assert not api(h,token=st2)
