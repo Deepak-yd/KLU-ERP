@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, ChevronRight, Menu, MessageSquare, Moon, Palette, Search, Sun, X } from 'lucide-react';
+import { Check, ChevronRight, Menu, Moon, Palette, Search, Sun, X } from 'lucide-react';
 import { ACCENT_OPTIONS, useTheme } from '../../context/ThemeContext.jsx';
+import ChatNotifications from './ChatNotifications.jsx';
 import NotificationPopover from './NotificationPopover.jsx';
 import logo from '../../picture/logo.png';
 import { activeNavigationDestination, navigationDestinationKey } from '../../utils/routeAccess.js';
@@ -148,7 +149,7 @@ const TopHeader = ({
                 )}
               </AnimatePresence>
             </div>
-            {canMessage && <button type="button" aria-label="Open Messages" title="Messages" aria-current={location.pathname==='/portal/messages'?'page':undefined} onClick={()=>navigate('/portal/messages')} className="erp-header-icon erp-header-message"><MessageSquare size={19}/></button>}
+            {canMessage && <ChatNotifications key={user.username}/>}
             <NotificationPopover />
           </div>
           <div className="erp-header-identity" title={displayName+' · '+user.username}>
