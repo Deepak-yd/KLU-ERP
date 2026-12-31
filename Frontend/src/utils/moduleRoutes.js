@@ -84,7 +84,7 @@ export function resolveModuleDestination(moduleKey, { role, permissions } = {}) 
 
   switch (moduleKey) {
     case 'ANALYTICS':
-      return { path: '/portal/dashboard', label: 'Dashboard', mode: 'Overview' };
+      return { path: '', label: 'Analytics', mode: 'Permission only' };
     case 'USER_CONFIG':
       return { path: '/portal/admin/users', label: 'User Management', mode: 'Full Control' };
     case 'ADMISSION':

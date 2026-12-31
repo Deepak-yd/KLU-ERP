@@ -5,8 +5,6 @@ const rules=[
   [/^\/portal\/(overview|profile)\/?$/,null,null],
   [/^\/portal\/messages\/?$/,['STUDENT','FACULTY'],null],
   [/^\/portal\/workflows\/?$/,['ADMIN'],null],
-  [/^\/portal\/(dashboard|analytics)\/?$/,null,'ANALYTICS'],
-  [/^\/portal\/admin\/dashboard\/?$/,['ADMIN'],'ANALYTICS'],
   [/^\/portal\/admin\/(users|rbac|services)\/?$/,['ADMIN'],'USER_CONFIG'],
   [/^\/portal\/admin\/(academic-terms|courses)\/?$/,['ADMIN'],'CURRICULUM'],
   [/^\/portal\/admissions\/?$/,['ADMIN','ADMISSION'],'ADMISSION'],
@@ -53,7 +51,7 @@ export function profileTabsForRole(role){
   if(role==='FACULTY')return [...commonProfileTabs,'date','qualification','publications','patents','awards','courses','discipline'];
   return [...commonProfileTabs,'qualification'];
 }
-export const admissionTabs=['dashboard','new','applications','verification','payments','enrollment'];
+export const admissionTabs=['new','applications','verification','payments','enrollment'];
 export function hasView(rbac,module){return Boolean(rbac?.permissions?.[module]?.actions?.includes('VIEW'));}
 export function routeAllowed(path,rbac){
   if(!rbac || !['ADMIN','FACULTY','STUDENT','WARDEN','ADMISSION'].includes(rbac.role))return false;
@@ -90,7 +88,7 @@ export function routeAllowed(path,rbac){
 // gates navigation, search and direct links; parent always targets first eligible child.
 export function navigationDestinationKey(path) {
   const [raw, search = ''] = path.split('?');
-  const base = ({'/portal/analytics':'/portal/dashboard','/portal/admin/dashboard':'/portal/dashboard','/portal/lms/global/courses':'/portal/lms/courses'})[raw] || raw.replace(/\/$/, '');
+  const base = ({'/portal/lms/global/courses':'/portal/lms/courses'})[raw] || raw.replace(/\/$/, '');
   const params = new URLSearchParams(search);
   if (['/portal/klerp/transport','/portal/klerp/clubs','/portal/klerp/crt','/portal/klerp/psychometric','/portal/lms/student/courses'].includes(base)) return base;
   if (base === '/portal/student-records' && params.get('section') === 'attendance-download') params.set('section','attendance');
@@ -110,7 +108,7 @@ export function activeNavigationDestination(groups, path) {
   const candidates = keys.filter(key => key.split('?')[0] === base);
   if (candidates.length === 1) return candidates[0];
   if (!current.includes('?')) {
-    const defaults = {'/portal/admissions':'tab=dashboard','/portal/student-records':'section=list','/portal/profile':'tab=personal','/portal/finance/fees':'tab=ledger'};
+    const defaults = {'/portal/admissions':'tab=new','/portal/student-records':'section=list','/portal/profile':'tab=personal','/portal/finance/fees':'tab=ledger'};
     const preferred = defaults[base];
     if (preferred && candidates.includes(base+'?'+preferred)) return base+'?'+preferred;
   }
