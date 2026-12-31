@@ -53,7 +53,7 @@ const CounsellingDiaryPage = () => {
       <div>
         <p className="text-xs font-bold uppercase tracking-widest text-red-500">Mentoring &amp; Advisory</p>
         <h1 className="text-3xl font-black tracking-tight text-white">Student Counselling Diary</h1>
-        <p className="text-sm text-slate-400">Chronological mentor-student and parent interaction records (confidential to Mentor &amp; Ward).</p>
+        <p className="text-sm text-slate-400">Private mentor and student records.</p>
       </div>
 
       {error && <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</div>}

@@ -1,0 +1,26 @@
+import React, {useEffect,useState} from 'react';
+import {useSearchParams} from 'react-router-dom';
+import {apiFetch} from '../../utils/api';
+import {useRbac} from '../../context/RbacContext';
+const field='w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-sm text-white';
+const btn='rounded-lg bg-red-600 hover:bg-red-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-40';
+const card='rounded-2xl border border-white/10 bg-white/[0.03] p-5 space-y-4';
+export default function InfrastructurePage(){
+ const [params]=useSearchParams(), tab=params.get('tab')||'Infra Software List';
+ const {rbac,can}=useRbac(),role=rbac?.role,handler=['ADMIN','WARDEN'].includes(role);
+ const [software,setSoftware]=useState([]),[entries,setEntries]=useState([]),[query,setQuery]=useState(''),[form,setForm]=useState({title:'',rating:'5',details:''}),[notes,setNotes]=useState({}),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[message,setMessage]=useState('');
+ async function load(){
+  setLoading(true);try{if(tab==='Infra Software List'){const d=await apiFetch('/api/klerp/catalog/INFRA_SOFTWARE');setSoftware(d.items||[]);}else setEntries(await apiFetch('/api/klerp/entries/INFRA_FEEDBACK'));setError('');}catch(e){setError(e.message);}finally{setLoading(false);}
+ }
+ useEffect(()=>{load();},[tab]);
+ async function run(fn,notice){setBusy(true);setError('');setMessage('');try{await fn();await load();setMessage(notice);}catch(e){setError(e.message);}finally{setBusy(false);}}
+ const submit=e=>{e.preventDefault();run(async()=>{await apiFetch('/api/klerp/entries/INFRA_FEEDBACK',{method:'POST',body:JSON.stringify({title:form.title.trim(),metaValue:'Rating: '+form.rating+'/5',details:form.details.trim()})});setForm({title:'',rating:'5',details:''});},'Feedback submitted.');};
+ const visible=software.filter(row=>Object.values(row).join(' ').toLowerCase().includes(query.toLowerCase().trim()));
+ return <div className="space-y-6 pb-12"><h1 className="text-3xl font-black tracking-tight text-white">{tab}</h1>
+ {error&&<p role="alert" className="rounded-xl bg-red-500/10 p-3 text-red-300">{error}</p>}{message&&<p role="status" className="rounded-xl bg-emerald-500/10 p-3 text-emerald-300">{message}</p>}
+ {tab==='Infra Software List'?<div className={card}><div className="flex gap-3 flex-wrap"><input aria-label="Search software" className={field+' max-w-md'} placeholder="Search by software, category or lab" value={query} onChange={e=>setQuery(e.target.value)}/><button className="rounded-lg border border-white/15 px-4 text-sm" onClick={()=>setQuery('')}>Reset</button></div><p className="text-xs text-slate-400">Demo ERP software catalog.</p>{loading?<p>Loading software...</p>:<div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{['Software name','Category','License','Lab availability'].map(x=><th key={x} className="p-3">{x}</th>)}</tr></thead><tbody>{visible.map(x=><tr className="border-t border-white/10" key={x.name}><td className="p-3">{x.name}</td><td>{x.category}</td><td>{x.licenseType}</td><td>{x.labAvailability}</td></tr>)}{visible.length===0&&<tr><td colSpan="4" className="p-3 text-slate-400">No matching software.</td></tr>}</tbody></table></div>}</div>:<>
+ {role==='STUDENT'&&can({module:'INFRASTRUCTURE',action:'CREATE'})&&<form className={card} onSubmit={submit}><h2 className="font-bold">Infrastructure feedback</h2><label className="block">Facility or lab<input required maxLength={150} className={field} value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label><label className="block">Rating<select className={field} value={form.rating} onChange={e=>setForm({...form,rating:e.target.value})}>{[5,4,3,2,1].map(n=><option key={n}>{n}</option>)}</select></label><label className="block">Feedback<textarea required maxLength={1000} className={field} value={form.details} onChange={e=>setForm({...form,details:e.target.value})}/></label><button disabled={busy} className={btn}>Submit Feedback</button></form>}
+ <div className={card}><h2 className="font-bold">{handler?'Infrastructure feedback queue':'My feedback history'}</h2>{loading?<p>Loading feedback...</p>:entries.length===0?<p className="text-slate-400">No feedback submitted.</p>:entries.map(e=><article key={e.id} className="rounded-xl border border-white/10 p-3 space-y-2"><div className="flex gap-3 flex-wrap justify-between"><strong>{e.title}</strong><span>{e.status}</span></div>{handler&&<p className="text-xs text-slate-400">{e.ownerUsername}</p>}<p>{e.metaValue} · {e.details}</p>{e.handlerNotes&&<p className="text-emerald-300">{e.handlerNotes}</p>}{handler&&!['RESOLVED','REJECTED','APPROVED'].includes(e.status)&&<form onSubmit={ev=>{ev.preventDefault();run(()=>apiFetch('/api/klerp/entries/'+e.id+'/handle',{method:'POST',body:JSON.stringify({status:'RESOLVED',handlerNotes:notes[e.id].trim()})}),'Feedback resolved.')}} className="flex gap-2 flex-wrap"><input required maxLength={1000} className={field+' max-w-md'} placeholder="Resolution details" value={notes[e.id]||''} onChange={ev=>setNotes({...notes,[e.id]:ev.target.value})}/><button disabled={busy||!notes[e.id]?.trim()} className={btn}>Resolve</button></form>}</article>)}</div>
+ </>}
+ </div>
+}

@@ -108,6 +108,8 @@ const TimeTablePage = () => {
         includeAll={false}
         onChangeAcademicYear={updateYear}
         onChangeSemesterTerm={updateSemester}
+        onSearch={loadTimetable}
+        onReset={()=>{setAcademicYear(ACADEMIC_YEARS[0]);setSemesterTerm(SEMESTER_TERMS[0]);setStudentIdentifier("");const next=new URLSearchParams(searchParams);next.delete("year");next.delete("sem");setSearchParams(next,{replace:true});}}
         extraControls={
           canInspectStudents ? (
             <label className="block min-w-[240px] flex-1">

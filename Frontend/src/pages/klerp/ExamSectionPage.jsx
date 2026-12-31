@@ -1,23 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { FileText, MapPin, Award, PlayCircle } from 'lucide-react';
+import AcademicTermFilter from '../../components/academic/AcademicTermFilter.jsx';
 import StudentCgpaSummaryCard from '../../components/academic/StudentCgpaSummaryCard.jsx';
 import { apiFetch } from '../../utils/api';
 
 const ExamSectionPage = () => {
   const [searchParams] = useSearchParams();
   const activeView = searchParams.get('tab') || 'End Exam Result';
+  const [year,setYear]=useState('All Years'),[semester,setSemester]=useState('All Semesters'),[error,setError]=useState(''),[loading,setLoading]=useState(true);
   const [marks, setMarks] = useState([]);
   const [cgpaSummary, setCgpaSummary] = useState(null);
 
-  useEffect(() => {
-    apiFetch('/api/students/me/marks')
-      .then((d) => setMarks(Array.isArray(d) ? d : []))
-      .catch(() => setMarks([]));
-    apiFetch('/api/academic/cgpa-summary')
-      .then((d) => setCgpaSummary(d))
-      .catch(() => setCgpaSummary(null));
-  }, [activeView]);
+  const load=async()=>{
+    if(activeView!=='End Exam Result')return;
+    setLoading(true);setError('');
+    try { const p=new URLSearchParams({academicYear:year,semester}); const [m,c]=await Promise.all([apiFetch('/api/students/me/marks?'+p),apiFetch('/api/academic/cgpa-summary?'+p)]);setMarks(Array.isArray(m)?m:[]);setCgpaSummary(c); }
+    catch(e){setMarks([]);setCgpaSummary(null);setError(e.message);}finally{setLoading(false);}
+  };
+  useEffect(()=>{load()},[activeView,year,semester]);
 
   return (
     <div className="space-y-6">
@@ -29,7 +30,9 @@ const ExamSectionPage = () => {
 
       {activeView === 'End Exam Result' && (
         <div className="space-y-5">
-          <StudentCgpaSummaryCard summary={cgpaSummary} />
+          <AcademicTermFilter academicYear={year} semesterTerm={semester} onChangeAcademicYear={setYear} onChangeSemesterTerm={setSemester} onSearch={load} onReset={()=>{setYear('All Years');setSemester('All Semesters');}}/>
+          {error&&<p role="alert" className="rounded-xl bg-red-500/10 p-3 text-red-300">{error}</p>}
+          <StudentCgpaSummaryCard summary={cgpaSummary} loading={loading} />
           <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 overflow-x-auto space-y-3">
           <div className="flex items-center gap-2 text-sm font-bold text-white">
             <Award className="w-4 h-4 text-red-500" />
@@ -45,7 +48,7 @@ const ExamSectionPage = () => {
             </thead>
             <tbody>
               {marks.length === 0 ? (
-                <tr><td colSpan={3} className="py-5 text-center text-slate-500">No published exam marks yet.</td></tr>
+                <tr><td colSpan={3} className="py-5 text-center text-slate-500">{loading?"Loading results...":"No published exam marks for this term."}</td></tr>
               ) : (
                 marks.map((m, idx) => (
                   <tr key={idx} className="border-b border-white/5">
@@ -68,8 +71,9 @@ const ExamSectionPage = () => {
             <span>Room &amp; Seat Allocation</span>
           </div>
           <p className="text-xs text-slate-400">
-            Seating plans are published by CoE 24 hours prior to each examination session (subject to Hall Ticket eligibility).
+            No seating plan has been published in this ERP. Check your hall ticket and eligibility below.
           </p>
+          <Link to="/portal/exams" className="inline-block rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white">View Hallticket</Link>
         </div>
       )}
 
@@ -80,8 +84,9 @@ const ExamSectionPage = () => {
             <span>In-Sem Answer Scripts &amp; Revaluation</span>
           </div>
           <p className="text-xs text-slate-400">
-            Evaluated answer scripts with dummy-number decoding and question-wise marks breakdown appear here once released by Exam Office.
+            No answer scripts have been published in this ERP. View available published coursework results.
           </p>
+          <Link to="/portal/student/results?tab=internals" className="inline-block rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white">View Course Internals</Link>
         </div>
       )}
 
@@ -92,8 +97,9 @@ const ExamSectionPage = () => {
             <span>Online Examination Portal</span>
           </div>
           <p className="text-xs text-slate-400">
-            Active proctored assessments scheduled by your faculty or CoE will unlock here during the exam window.
+            Open published online course assessments. Only enrolled students can submit during the scheduled window.
           </p>
+          <Link to="/portal/klerp/quiz" className="inline-block rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white">Open Available Assessments</Link>
         </div>
       )}
     </div>

@@ -119,14 +119,15 @@ const AcademicRegistrationPage = () => {
         eyebrow="Academic Registration"
         title={contentVisible ? mode.replace(' Registration', '') : 'Course'}
         accent="Registration."
+        showSubtitle
         subtitle={
           contentVisible
-            ? 'Select courses and sections below, verify your timetable slots, and click Save Registration to update ERP and lock the registration window.'
+            ? 'Select courses and sections, then save your registration.'
             : reviewPending
-              ? 'Registration is submitted and locked pending faculty review. The confirmed timetable will update after approval.'
+              ? 'Submitted. Faculty approval is pending.'
               : registrationSaved
-              ? `Course registration for ${semester} is saved in ERP and locked. View your saved courses in Time Tables or Courses & Subjects.`
-              : 'Faculty fee verification clearance is required before viewing and registering semester courses.'
+              ? `Registration for ${semester} is confirmed. View your timetable.`
+              : 'Faculty must verify your fees before registration opens.'
         }
         actions={
           <button
