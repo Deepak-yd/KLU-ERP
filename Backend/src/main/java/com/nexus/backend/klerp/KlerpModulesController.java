@@ -58,6 +58,7 @@ public class KlerpModulesController {
 
     @Autowired
     private com.nexus.backend.rbac.PermissionMatrixService permissionMatrixService;
+    private static final java.util.Set<String> HOSTEL_MODULES=java.util.Set.of("HOSTEL_ENROLLMENT","HOSTEL_ROOM_REG","HOSTEL_POWER_METER");
     private static final java.util.Set<String> ACTIVITY_MODULES=java.util.Set.of("CLUBS","CRT","CAREER_CHOICE");
 
     @Autowired(required = false)
@@ -193,6 +194,11 @@ public class KlerpModulesController {
     ) {
         User user = getCurrentUser(userDetails);
         String key = moduleKey.toUpperCase();
+        if (HOSTEL_MODULES.contains(key)) {
+            requireHostelPermission(user, com.nexus.backend.model.PermissionAction.VIEW);
+            if (user.getRole()==Role.STUDENT) return entryRepository.findByModuleKeyAndOwnerUsernameOrderByCreatedAtDesc(key,user.getUsername());
+            return entryRepository.findByModuleKeyOrderByCreatedAtDesc(key).stream().filter(entry -> managesHostelEntry(user, entry)).toList();
+        }
         if ("INFRA_FEEDBACK".equals(key) && (!List.of(Role.STUDENT, Role.ADMIN, Role.WARDEN).contains(user.getRole()) || !permissionMatrixService.hasPermission(user,ErpModule.INFRASTRUCTURE,com.nexus.backend.model.PermissionAction.VIEW))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Infrastructure feedback is restricted.");
         }
@@ -213,6 +219,15 @@ public class KlerpModulesController {
     ) {
         User user = getCurrentUser(userDetails);
         String key = moduleKey.toUpperCase();
+        if (HOSTEL_MODULES.contains(key)) {
+            requireHostelPermission(user, com.nexus.backend.model.PermissionAction.CREATE);
+            if (user.getRole()!=Role.STUDENT || "HOSTEL_POWER_METER".equals(key)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Only student hostel enrollment and room requests are supported.");
+            if (request.title()==null || request.title().isBlank() || request.title().length()>250 || request.metaValue()==null || request.metaValue().isBlank() || request.metaValue().length()>250 || request.details()==null || request.details().length()>2000)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Valid hostel request details are required.");
+            if ("HOSTEL_ENROLLMENT".equals(key) && enrollmentBlock(request.metaValue())==null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Select your preferred hostel block.");
+            if ("HOSTEL_ROOM_REG".equals(key) && roomParts(request.title())==null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Select a valid block and room.");
+            if (entryRepository.findByModuleKeyAndOwnerUsernameOrderByCreatedAtDesc(key,user.getUsername()).stream().anyMatch(e->"SUBMITTED".equals(e.getStatus())||"IN_REVIEW".equals(e.getStatus()))) throw new ResponseStatusException(HttpStatus.CONFLICT,"A pending request already exists.");
+        }
         if (ACTIVITY_MODULES.contains(key)) {
             if (user.getRole()!=Role.STUDENT || !permissionMatrixService.hasPermission(user,ErpModule.STUDENT_SERVICES,com.nexus.backend.model.PermissionAction.CREATE)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Only authorized students can submit activity records.");
             if(request.title()==null || request.title().isBlank() || request.title().length()>250 || request.metaValue()==null || request.metaValue().isBlank() || request.metaValue().length()>250 || request.details()==null || request.details().length()>2000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid activity record.");
@@ -279,6 +294,7 @@ public class KlerpModulesController {
 
     @PostMapping("/entries/{id}/handle")
     @PreAuthorize("hasAnyRole('ADMIN', 'FACULTY', 'WARDEN')")
+    @org.springframework.transaction.annotation.Transactional
     public KlerpModuleEntry handleEntry(
             @PathVariable Long id,
             @RequestBody HandleEntryRequest request,
@@ -287,6 +303,26 @@ public class KlerpModulesController {
         User actor = getCurrentUser(userDetails);
         KlerpModuleEntry entry = entryRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Entry not found."));
+        if (HOSTEL_MODULES.contains(entry.getModuleKey())) {
+            entry=entryRepository.lockById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Entry not found."));
+            requireHostelPermission(actor,com.nexus.backend.model.PermissionAction.APPROVE);
+            if (!managesHostelEntry(actor,entry)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Hostel request is outside your assigned block.");
+            if (!List.of("SUBMITTED","IN_REVIEW").contains(entry.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT,"Hostel request already reviewed.");
+            if (request.status()==null || !List.of("APPROVED","REJECTED").contains(request.status()) || request.handlerNotes()==null || request.handlerNotes().isBlank() || request.handlerNotes().length()>1000)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"A decision and notes are required.");
+            if ("HOSTEL_ROOM_REG".equals(entry.getModuleKey()) && "APPROVED".equals(request.status())) {
+                User found=userRepository.findByUsername(entry.getOwnerUsername()).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Student not found."));
+                User student=userRepository.lockById(found.getId()).orElseThrow();
+                String[] parts=roomParts(entry.getTitle());
+                if (parts==null || !managesHostelEntry(actor,entry)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Room request outside your scope.");
+                if (!student.isActive() || student.getRole()!=Role.STUDENT) throw new ResponseStatusException(HttpStatus.CONFLICT,"Student is inactive.");
+                if (!com.nexus.backend.services.HostelScope.assigned(student.getHostelBlock()) && entryRepository.findByModuleKeyAndOwnerUsernameOrderByCreatedAtDesc("HOSTEL_ENROLLMENT",student.getUsername()).stream().noneMatch(e->"APPROVED".equals(e.getStatus()) && (enrollmentBlock(e.getMetaValue())==null || com.nexus.backend.services.HostelScope.matches(enrollmentBlock(e.getMetaValue()),parts[0]))))
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,"Hostel enrollment must be approved before allocation.");
+                String old=student.getHostelBlock()+" / "+student.getRoomNumber();
+                student.setHostelBlock(parts[0]); student.setRoomNumber(parts[1]); userRepository.save(student);
+                auditService.record(actor.getUsername(),actor.getRole().name(),ErpModule.HOSTEL,"User",String.valueOf(student.getId()),"ROOM_ALLOCATION","INFO",request.handlerNotes(),old,entry.getTitle());
+            }
+        }
         if(ACTIVITY_MODULES.contains(entry.getModuleKey())){
             if(!List.of(Role.ADMIN,Role.FACULTY).contains(actor.getRole()) || !permissionMatrixService.hasPermission(actor,ErpModule.STUDENT_SERVICES,com.nexus.backend.model.PermissionAction.EDIT) || actor.getRole()==Role.FACULTY&&!sameDepartment(actor,entry.getOwnerUsername())) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Activity review is restricted.");
             if(!List.of("SUBMITTED","IN_REVIEW").contains(entry.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT,"Activity already reviewed.");
@@ -317,6 +353,38 @@ public class KlerpModulesController {
             );
         }
         return saved;
+    }
+
+    private void requireHostelPermission(User user, com.nexus.backend.model.PermissionAction action) {
+        if (!List.of(Role.ADMIN,Role.WARDEN,Role.STUDENT).contains(user.getRole()) || !permissionMatrixService.hasPermission(user,ErpModule.HOSTEL,action))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Hostel access restricted.");
+    }
+    private static String[] roomParts(String title) {
+        if (title==null) return null;
+        String[] parts=title.split(" · Room ",-1);
+        return parts.length==2 && com.nexus.backend.services.HostelScope.assigned(parts[0]) && com.nexus.backend.services.HostelScope.assigned(parts[1]) && parts[0].trim().length()<=80 && parts[1].trim().length()<=40 ? new String[]{parts[0].trim(),parts[1].trim()} : null;
+    }
+    private static String enrollmentBlock(String meta) {
+        if (meta==null) return null;
+        String[] parts=meta.split(" · Block: ",-1);
+        return parts.length==2 && com.nexus.backend.services.HostelScope.assigned(parts[1]) && parts[1].trim().length()<=80 ? parts[1].trim() : null;
+    }
+    private boolean managesHostelEntry(User actor,KlerpModuleEntry entry) {
+        if (actor.getRole()==Role.ADMIN) return true;
+        if (actor.getRole()!=Role.WARDEN) return false;
+        User student=userRepository.findByUsername(entry.getOwnerUsername()).orElse(null);
+        if (student==null || student.getRole()!=Role.STUDENT) return false;
+        if ("HOSTEL_ROOM_REG".equals(entry.getModuleKey())) {
+            String[] target=roomParts(entry.getTitle());
+            return target!=null && com.nexus.backend.services.HostelScope.manages(actor,target[0]) &&
+                (!com.nexus.backend.services.HostelScope.assigned(student.getHostelBlock()) || com.nexus.backend.services.HostelScope.managesResident(actor,student));
+        }
+        if ("HOSTEL_ENROLLMENT".equals(entry.getModuleKey())) {
+            String target=enrollmentBlock(entry.getMetaValue());
+            if (target!=null) return com.nexus.backend.services.HostelScope.manages(actor,target) &&
+                (!com.nexus.backend.services.HostelScope.assigned(student.getHostelBlock()) || com.nexus.backend.services.HostelScope.managesResident(actor,student));
+        }
+        return com.nexus.backend.services.HostelScope.managesResident(actor,student);
     }
 
     @GetMapping("/nodue")
