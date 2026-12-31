@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -50,9 +52,10 @@ public class ServiceRegistryController {
     @GetMapping
     @PreAuthorize("isAuthenticated()")
     public ServiceRegistrySummary getRegistryStatus() {
-        String eurekaBaseUrl = eurekaDefaultZone.replaceAll("/eureka/?$", "");
-        boolean eurekaReachable = probeHealth(eurekaBaseUrl + "/actuator/health") || probeHealth(eurekaBaseUrl + "/");
-        boolean gatewayReachable = probeHealth(gatewayUrl + "/actuator/health") || probeHealth(gatewayUrl + "/");
+        String eurekaBaseUrl = publicBaseUrl(eurekaDefaultZone.replaceAll("/eureka/?$", ""));
+        String publicGatewayUrl = publicBaseUrl(gatewayUrl);
+        boolean eurekaReachable = probeHealth(eurekaBaseUrl);
+        boolean gatewayReachable = probeHealth(publicGatewayUrl);
 
         List<RegisteredInstanceView> instances = new ArrayList<>();
         List<String> serviceIds = new ArrayList<>();
@@ -76,7 +79,7 @@ public class ServiceRegistryController {
             }
         }
 
-        if (instances.isEmpty()) {
+        if (instances.isEmpty() && !eurekaEnabled) {
             instances.add(new RegisteredInstanceView(
                     applicationName,
                     applicationName + ":" + serverPort,
@@ -93,7 +96,7 @@ public class ServiceRegistryController {
                 eurekaEnabled,
                 eurekaBaseUrl,
                 eurekaReachable ? "UP" : "OFFLINE",
-                gatewayUrl,
+                publicGatewayUrl,
                 gatewayReachable ? "UP" : "OFFLINE",
                 Instant.now(),
                 instances,
@@ -101,17 +104,36 @@ public class ServiceRegistryController {
         );
     }
 
-    private boolean probeHealth(String urlStr) {
+    // Eureka client URLs may contain Basic credentials; never return them to the UI.
+    static String publicBaseUrl(String configured) {
         try {
-            HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
+            URI uri = URI.create(configured);
+            return new URI(uri.getScheme(), null, uri.getHost(), uri.getPort(),
+                    uri.getPath(), null, null).toString().replaceAll("/+$", "");
+        } catch (Exception ex) {
+            return "";
+        }
+    }
+
+    private boolean probeHealth(String baseUrl) {
+        if (baseUrl.isBlank()) return false;
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(baseUrl + "/actuator/health").openConnection();
             conn.setRequestMethod("GET");
-            conn.setConnectTimeout(900);
-            conn.setReadTimeout(900);
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(3500);
+            conn.setReadTimeout(3500);
             int code = conn.getResponseCode();
-            conn.disconnect();
-            return code >= 200 && code < 400;
+            if (code < 200 || code >= 300) return false;
+            try (var stream = conn.getInputStream()) {
+                String body = new String(stream.readNBytes(8192), StandardCharsets.UTF_8);
+                return body.matches("(?s).*\"status\"\\s*:\\s*\"UP\".*");
+            }
         } catch (Exception ex) {
             return false;
+        } finally {
+            if (conn != null) conn.disconnect();
         }
     }
 
