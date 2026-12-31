@@ -67,6 +67,9 @@ const HomePage = () => {
                 
                 <div className="max-w-6xl w-full grid lg:grid-cols-12 gap-12 items-center relative z-10">
                     <div className="lg:col-span-8 space-y-8 text-center lg:text-left">
+                        <div className="flex justify-center lg:hidden">
+                            <img src={logo} onError={e=>{if(!e.currentTarget.src.endsWith('/logo.png'))e.currentTarget.src='/logo.png';}} alt="KL University logo" className="block h-24 w-24 sm:h-32 sm:w-32 object-contain drop-shadow-2xl" />
+                        </div>
                         <motion.div initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
                             <Badge className="bg-red-500/10 text-red-500 border-red-500/10 px-6 py-1.5 rounded-full text-[9px] font-black uppercase tracking-[0.5em] mb-6">University ERP demo</Badge>
                             <h1 className="text-4xl sm:text-[6rem] font-black tracking-tighter italic uppercase leading-none text-slate-900 dark:text-white">

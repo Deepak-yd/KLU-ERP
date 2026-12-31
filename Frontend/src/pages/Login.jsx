@@ -95,6 +95,9 @@ const Login = () => {
                     transition={{ type: 'spring', stiffness: 190, damping: 22, delay: 0.08 }}
                     className="w-full"
                 >
+                    <div className="lg:hidden flex justify-center pb-5">
+                        <img src={logo} onError={e=>{if(!e.currentTarget.src.endsWith('/logo.png'))e.currentTarget.src='/logo.png';}} alt="KL University logo" className="block h-24 w-24 object-contain sm:h-28 sm:w-28" />
+                    </div>
                     <LoginForm />
                 </motion.div>
             </div>
