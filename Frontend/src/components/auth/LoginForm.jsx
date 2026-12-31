@@ -112,9 +112,6 @@ const LoginForm = () => {
           <h2 className="text-3xl sm:text-4xl font-display font-black uppercase italic tracking-tighter text-slate-900 dark:text-white">
             Sign <span className="text-primary italic">In.</span>
           </h2>
-          <p className="text-xs text-slate-500">
-            Use your institutional ID and password.
-          </p>
         </motion.div>
 
         <form onSubmit={handleLogin} className="space-y-4 sm:space-y-6">
@@ -152,7 +149,7 @@ const LoginForm = () => {
                 id="login-username"
                 type="text"
                 autoComplete="username"
-                placeholder="Enter your username or ID..."
+                placeholder="Username or ID"
                 className="w-full bg-slate-50 dark:bg-white/5 border-2 border-primary/5 rounded-2xl py-4 sm:py-5 pl-16 pr-6 outline-none focus:border-primary/40 focus:bg-white dark:focus:bg-white/10 transition-all font-bold tracking-tight text-sm sm:text-base"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
@@ -182,7 +179,7 @@ const LoginForm = () => {
                 id="login-password"
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
-                placeholder="Enter your password..."
+                placeholder="Password"
                 className="w-full bg-slate-50 dark:bg-white/5 border-2 border-primary/5 rounded-2xl py-4 sm:py-5 pl-16 pr-14 outline-none focus:border-primary/40 focus:bg-white dark:focus:bg-white/10 transition-all font-bold tracking-tight text-sm sm:text-base"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -216,6 +213,7 @@ const LoginForm = () => {
         </form>
 
         <motion.div {...springItem(reduce, 0.3)} className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-100 dark:border-white/5">
+          <Link to="/register" className="text-xs font-bold text-red-500 hover:underline mt-2">Register</Link>
           <Link to="/student-onboarding" className="text-[9px] font-black uppercase tracking-widest text-red-500 hover:underline mt-2">
             Activate student account
           </Link>
