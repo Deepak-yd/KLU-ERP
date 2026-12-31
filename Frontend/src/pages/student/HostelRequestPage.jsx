@@ -362,7 +362,7 @@ const HostelRequestPage = () => {
               </div>
               <div>
                 <h2 className="text-lg font-black text-white">RFID Smart Power Meter Telemetry</h2>
-                <p className="text-xs text-slate-400">Live room electricity meter sync connected to Hostel &amp; Accounts billing.</p>
+                <p className="text-xs text-slate-400">Room electricity and billing records.</p>
               </div>
             </div>
             <Link
