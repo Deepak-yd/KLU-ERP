@@ -126,7 +126,7 @@ const WorkflowsHub = () => {
               return (
                 <Link
                   key={`${stage.step}-${stage.title}`}
-                  to={stage.targetPath || '/portal/dashboard'}
+                  to={stage.targetPath || '/portal/overview'}
                   className="group rounded-xl border border-white/10 bg-black/30 hover:border-red-500/40 hover:bg-black/50 p-3.5 transition flex flex-col justify-between gap-2"
                 >
                   <div className="space-y-1.5">
