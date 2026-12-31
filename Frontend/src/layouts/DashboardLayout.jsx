@@ -32,6 +32,46 @@ const DashboardLayout = () => {
     }
   }, [navigate, refreshRbac]);
 
+  useEffect(() => { if (window.innerWidth < 1024) { setIsSidebarOpen(false); setIsHoverRevealed(false); } }, [location.pathname, location.search]);
+  useEffect(() => { const media = window.matchMedia('(min-width: 1024px)'); const resize = () => { setIsSidebarOpen(media.matches); setIsHoverRevealed(false); }; const escape = (event) => { if (event.key === 'Escape') { setIsSidebarOpen(false); setIsHoverRevealed(false); } }; media.addEventListener('change', resize); window.addEventListener('keydown', escape); return () => { media.removeEventListener('change', resize); window.removeEventListener('keydown', escape); }; }, []);
+  // Add presentation-only labels to semantic data tables as pages and rows load.
+  // Dense comparison matrices remain horizontally scrollable; ordinary records
+  // become labelled, full-width cards only when the workspace is narrow.
+  useEffect(() => {
+    if (!user) return;
+    const workspace = document.querySelector('.portal-root main');
+    if (!workspace) return;
+    let frame = 0;
+    const annotate = () => {
+      frame = 0;
+      for (const table of workspace.querySelectorAll('table')) {
+        const head = table.tHead;
+        if (!head || head.rows.length !== 1) continue;
+        const headers = Array.from(head.rows[0].cells);
+        if (!headers.length || headers.some(cell => cell.colSpan !== 1)) continue;
+        const labels = headers.map(cell => (cell.getAttribute('aria-label') || cell.textContent || '').replace(/\s+/g, ' ').trim());
+        const dense = (labels[0] === 'Module' && labels[1] === 'Scope') || /^Day\s*\/\s*Slot$/i.test(labels[0] || '');
+        table.dataset.erpResponsive = dense ? 'matrix' : 'stacked';
+        if (dense) continue;
+        for (const body of table.tBodies) {
+          for (const row of body.rows) {
+            let index = 0;
+            for (const cell of row.cells) {
+              if (cell.colSpan === 1) cell.dataset.mobileLabel = labels[index] || 'Action';
+              else cell.removeAttribute('data-mobile-label');
+              index += cell.colSpan;
+            }
+          }
+        }
+      }
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(annotate); };
+    annotate();
+    const observer = new MutationObserver(schedule);
+    observer.observe(workspace, { childList: true, subtree: true, characterData: true });
+    return () => { observer.disconnect(); if (frame) cancelAnimationFrame(frame); };
+  }, [user]);
+
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
@@ -58,7 +98,7 @@ const DashboardLayout = () => {
     if (hasPerm('ANALYTICS', 'VIEW')) {
       coreItems.push({ path: role==='ADMISSION'&&hasPerm('ADMISSION','VIEW')?'/portal/admissions?tab=dashboard':'/portal/dashboard', icon: LayoutDashboard, label: 'Dashboard' });
     }
-    coreItems.push({ path: '/portal/workflows', icon: GitPullRequest, label: 'Workflows' });
+    if (role === 'ADMIN') coreItems.push({ path: '/portal/workflows', icon: GitPullRequest, label: 'Workflows' });
     coreItems.push({
       path: '/portal/profile',
       icon: User,
@@ -77,6 +117,7 @@ const DashboardLayout = () => {
         group: 'Administration',
         items: [
           { path: '/portal/admin/users', icon: Users, label: 'User Management' },
+          { path: '/portal/account-requests', icon: UserPlus, label: 'Account Requests' },
           { path: '/portal/admin/rbac', icon: Package, label: 'Packages & Permissions' },
           { path: '/portal/admin/services', icon: Server, label: 'Eureka Services' },
         ],
@@ -94,6 +135,7 @@ const DashboardLayout = () => {
              { path: '/portal/admissions?tab=applications', label: 'All Applications' },
              { path: '/portal/admissions?tab=verification', label: 'Application Verification' },
           ] },
+          ...(role==='ADMISSION'?[{path:'/portal/account-requests',icon:UserPlus,label:'Account Requests'}]:[]),
           { path: '/portal/admissions?tab=payments', icon: Wallet, label: 'Admission Finance' },
           { path: '/portal/admissions?tab=enrollment', icon: GraduationCap, label: 'Enrollment & Student IDs' },
         ],
@@ -112,13 +154,13 @@ const DashboardLayout = () => {
           { path: '/portal/student-records?section=end-exam', label: 'End Exam Result' },
           { path: '/portal/student-records?section=fees', label: 'Fee Details By RollNo' },
           { path: '/portal/student-records?section=internals', label: 'Internal Exam Marks' },
-          { path: '/portal/student-records?section=attendance', label: 'Student Attendance Register' },
-          { path: '/portal/student-records?section=attendance-download', label: 'Student Attendance Register Download' },
+          { path: '/portal/student-records?section=attendance', label: 'Student Attendance Register & Download' },
           { path: '/portal/student-records?section=awards', label: 'Student Awards and Achievements' },
           { path: '/portal/student-records?section=discipline', label: 'Student Discipline Issues' },
           { path: '/portal/student-records?section=fee-verification', label: 'Student Fee Verification' },
           { path: '/portal/student-records?section=list', label: 'Student List' },
           { path: '/portal/student-records?section=profile', label: 'Student Profile' },
+          { path: '/portal/student-records?section=hostel', label: 'View Hostel Details' },
           { path: '/portal/student-records?section=timetable', label: 'Student Timetable' },
         ],
       });
@@ -158,8 +200,8 @@ const DashboardLayout = () => {
           label: 'Courses',
           subItems: [
             { path: '/portal/lms/student/assignments', label: 'Assignments' },
-            { path: '/portal/lms/student/courses?type=handouts', label: 'Handouts' },
-            { path: '/portal/lms/student/courses', label: 'Material' },
+            { path: '/portal/lms/student/courses', label: 'Materials & Handouts' },
+            { path: '/portal/student/results?tab=internals', label: 'Internals' },
             
             { path: '/portal/lms/courses', label: 'Courses & Subjects' },
           ],
@@ -245,14 +287,8 @@ const DashboardLayout = () => {
         subItems: [
           { path: '/portal/finance/fees?tab=receipts', label: role==='STUDENT'?'My Payments':'Receipts & Transactions' },
           { path: '/portal/finance/fees?tab=structure', label: 'My SEM Fee Structure' },
-          { path: '/portal/finance/fees?tab=receipts&verify=1', label: 'Verify Fee Payment Status online' },
           ...(role === 'STUDENT' ? [
-            { path: '/portal/finance/fees?tab=quickpay&head=HOSTEL', label: 'PAY - HOSTEL' },
-            { path: '/portal/finance/fees?tab=quickpay&head=TUITION', label: 'PAY - TUITION FEE' },
-            { path: '/portal/finance/fees?tab=quickpay&head=END_SEM_EXAM', label: 'PAY - END SEM EXAM FEE' },
-            { path: '/portal/finance/fees?tab=quickpay&head=EXAM_CERTIFICATES', label: 'PAY - EXAM SECTION - CERTIFICATES' },
-            { path: '/portal/finance/fees?tab=quickpay&head=RE_REGISTRATION', label: 'PAY - RE REGISTRATION FEE' },
-            { path: '/portal/finance/fees?tab=quickpay&head=DUES', label: 'PAY - DUES' },
+            { path: '/portal/finance/fees?tab=quickpay', label: 'Pay Fees' },
           ] : [
             { path: '/portal/finance/fees?tab=ledger', label: 'Fee Ledger' },
             { path: '/portal/finance/fees?tab=waivers', label: 'Scholarships & Waivers' },
@@ -292,20 +328,17 @@ const DashboardLayout = () => {
       });
     }
     if (hasPerm('TRANSPORT', 'VIEW')) {
-      campusItems.push({
-        path: '/portal/klerp/transport?tab=Route+Pass',
-        icon: Bus,
-        label: role==='ADMIN'?'Transport Management':'My Transportation',
-        subItems: [
-          { path: '/portal/klerp/transport?tab=Route+Pass', label: role==='ADMIN'?'Route Pass Management':'Student Bus Registration' },
-          { path: '/portal/klerp/transport?tab=Bus+Timings+%26+Stops', label: role==='ADMIN'?'Bus Routes & Stops':'Student Bus Seat Info' },
-        ],
-      });
+      campusItems.push({ path: '/portal/klerp/transport', icon: Bus, label: role==='ADMIN'?'Transport Management':'My Transportation' });
     }
     if (hasPerm('INFRASTRUCTURE', 'VIEW')) {
+      if(['STUDENT','ADMIN','WARDEN'].includes(role)) campusItems.push({
+        path:'/portal/klerp/infra_software?tab=Infra+Software+List', icon:Building2, label:'Infrastructure Related',
+        subItems:[{path:'/portal/klerp/infra_software?tab=Infra+Software+List',label:'Infra Software List'},
+          {path:'/portal/klerp/infra_software?tab=Submit+Feedback',label:role==='STUDENT'?'Submit Feedback':'Feedback Queue'}]});
       campusItems.push({ path: '/portal/klerp/ticketing?tab=Raise+Ticket', icon: HelpCircle, label: 'Ticketing Support' });
     }
     if (hasPerm('STUDENT_SERVICES', 'VIEW')) {
+      if(['ADMIN','FACULTY'].includes(role)) campusItems.push({path:'/portal/klerp/activity-review',icon:ClipboardList,label:'Student Activities Review'});
       if(role!=='STUDENT') campusItems.push({path:'/portal/klerp/nodue?tab=Clearance+Queue',icon:CheckSquare,label:'No-Due Clearance Queue'});
       else campusItems.push({
         path: '/portal/klerp/nodue?tab=My+Dues%2FFines',
@@ -317,44 +350,12 @@ const DashboardLayout = () => {
           { path: '/portal/klerp/nodue?tab=Application+Status', label: 'Application Status' },
         ],
       });
-      campusItems.push({ path: '/portal/klerp/registrar_office', icon: Landmark, label: 'Registrar Office' });
+      campusItems.push({ path: role==='STUDENT'?'/portal/klerp/registrar_office?tab=My+Circulars+List':'/portal/klerp/registrar_office', icon: Landmark, label: 'Registrar Office' });
       campusItems.push({ path: '/portal/klerp/counselling_diary', icon: MessageSquare, label: 'Counselling Diary' });
-      campusItems.push({
-        path: '/portal/klerp/clubs?tab=Register+to+Club',
-        icon: FolderKanban,
-        label: 'Clubs/Activities',
-        subItems: [
-          { path: '/portal/klerp/clubs?tab=Register+to+Club', label: 'Register to Club' },
-          { path: '/portal/klerp/clubs?tab=Club+Events', label: 'Club Events' },
-          { path: '/portal/klerp/clubs?tab=My+SIL+Points', label: 'My SIL Points' },
-          { path: '/portal/klerp/clubs?tab=Projects%2FConsultations', label: 'Projects/Consultations' },
-          { path: '/portal/klerp/clubs?tab=Fellowships%2FInternships', label: 'Fellowships/Internships' },
-          { path: '/portal/klerp/clubs?tab=Trainings+List', label: 'Trainings list' },
-        ],
-      });
-      campusItems.push({
-        path: '/portal/klerp/crt?tab=CRT+Schedule',
-        icon: Briefcase,
-        label: 'CRT',
-        subItems: [
-          { path: '/portal/klerp/crt?tab=CRT+Schedule', label: 'CRT Courses' },
-          { path: '/portal/klerp/crt?tab=Training+Attendance', label: 'Attendance' },
-          
-        ],
-      });
+      campusItems.push({ path: '/portal/klerp/clubs', icon: FolderKanban, label: 'Clubs & Activities' });
+      campusItems.push({ path: '/portal/klerp/crt', icon: Briefcase, label: 'CRT Training' });
       campusItems.push({ path: '/portal/klerp/career_choice', icon: Compass, label: 'Career Choice' });
-      campusItems.push({
-        path: '/portal/klerp/psychometric?tab=16PF',
-        icon: CreditCard,
-        label: 'Psychometric Tests',
-        subItems: [
-          { path: '/portal/klerp/psychometric?tab=16PF', label: 'Test: 16PF' },
-          { path: '/portal/klerp/psychometric?tab=REASONING+TEST', label: 'Test: REASONING TEST' },
-          { path: '/portal/klerp/psychometric?tab=QUANTITATIVE+APTITUDE', label: 'Test: QUANTITATIVE APTITUDE' },
-          { path: '/portal/klerp/psychometric?tab=VERBAL+APTITUDE', label: 'Test: VERBAL APTITUDE' },
-          { path: '/portal/klerp/psychometric?tab=MPQ', label: 'Test: MPQ' },
-        ],
-      });
+      campusItems.push({ path: '/portal/klerp/psychometric', icon: ClipboardList, label: 'Psychometric Tests' });
       campusItems.push({ path: '/portal/klerp/feedback', icon: MessageSquare, label: 'Feedback' });
       if (role === 'STUDENT') {
         campusItems.push({ path: '/portal/klerp/phd_exit_survey', icon: FileText, label: 'Phd Exit Survey Feedback' });
