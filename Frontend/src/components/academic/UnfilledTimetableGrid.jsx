@@ -114,7 +114,7 @@ const UnfilledTimetableGrid = ({
                         <span className="font-mono text-[10px] font-black text-emerald-300">
                           {reg.courseCode}
                         </span>
-                        {canModify && (
+                        {canModify && reg.status === 'DRAFT' && (
                           <button
                             type="button"
                             disabled={busyId === reg.id}
@@ -156,7 +156,7 @@ const UnfilledTimetableGrid = ({
               className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 font-bold text-emerald-200"
             >
               <span>{reg.courseCode} · {reg.courseName} ({reg.credits} Cr)</span>
-              {canModify && (
+              {canModify && reg.status === 'DRAFT' && (
                 <button
                   type="button"
                   disabled={busyId === reg.id}
