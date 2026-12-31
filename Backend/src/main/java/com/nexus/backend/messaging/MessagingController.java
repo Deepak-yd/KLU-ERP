@@ -10,6 +10,10 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
@@ -19,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
 
 @RestController
 @RequestMapping("/api/messages")
@@ -30,19 +35,43 @@ public class MessagingController {
     private final CourseRegistrationRepository registrations;
     private final CourseSectionRepository sections;
     private final Map<Long,SearchWindow> searches=new ConcurrentHashMap<>();
+    private final TransactionTemplate reads;
+    // Wake only recipients of a committed message. Database rows remain authoritative
+    // across restarts; a bounded timed wait also handles multi-instance/fallback delivery.
+    private final Map<Long,NoticeSignal> noticeSignals=new ConcurrentHashMap<>();
+    private final Semaphore waitSlots=new Semaphore(24);
+    private static final int NOTICE_LIMIT=50;
+    private static final class NoticeSignal {
+        private long generation;
+        synchronized long generation(){return generation;}
+        synchronized void wake(){generation++;notifyAll();}
+        synchronized void awaitChange(long before,long millis){
+            long until=System.nanoTime()+millis*1_000_000L;
+            while(generation==before){
+                long left=until-System.nanoTime();if(left<=0)return;
+                try{wait(Math.max(1,left/1_000_000L));}catch(InterruptedException ex){Thread.currentThread().interrupt();return;}
+            }
+        }
+    }
     private record SearchWindow(long minute,int count) {}
     private record Group(String semester,String code,String name) {}
     private record Access(String key,Group group,User peer) {}
     public record Person(Long id,String username,String name,String role) {}
     public record ThreadView(String id,String kind,String title,String subtitle,String courseCode,String semester,
-                             Person peer,int memberCount,String lastMessage,Instant lastAt,boolean writable) {}
+                             Person peer,int memberCount,String lastMessage,Instant lastAt,boolean writable,long unreadCount) {}
     public record AttachmentView(Long id,String name,String contentType,Long size) {}
     public record MessageView(Long id,Person sender,String text,Instant createdAt,boolean mine,AttachmentView attachment) {}
     public record History(List<MessageView> messages,boolean hasMore) {}
+    public record NoticeView(Long id,Long messageId,String conversationKey,String kind,String title,
+                             String senderName,String preview,Instant createdAt) {}
+    public record NoticeInbox(long unreadCount,Map<String,Long> unreadByConversation,List<NoticeView> notifications,
+                              String revision,boolean hasMore) {}
+    public record ReadRequest(Long throughMessageId) {}
     private record FileData(String name,String type,byte[] bytes) {}
 
-    public MessagingController(EntityManager em,UserRepository users,CourseRegistrationRepository registrations,CourseSectionRepository sections){
+    public MessagingController(EntityManager em,UserRepository users,CourseRegistrationRepository registrations,CourseSectionRepository sections,PlatformTransactionManager transactions){
         this.em=em;this.users=users;this.registrations=registrations;this.sections=sections;
+        this.reads=new TransactionTemplate(transactions);this.reads.setReadOnly(true);
     }
     private static ResponseStatusException denied(){return new ResponseStatusException(HttpStatus.FORBIDDEN,"This conversation is not available to you.");}
     private static boolean messagingRole(User u){return u.getRole()==Role.STUDENT||u.getRole()==Role.FACULTY;}
@@ -112,6 +141,10 @@ public class MessagingController {
     private List<ChatMessage> latest(String key){
         return em.createQuery("select m from ChatMessage m where m.conversationKey=:key order by m.id desc",ChatMessage.class).setParameter("key",key).setMaxResults(1).getResultList();
     }
+    private long unread(User u,String key){
+        return em.createQuery("select count(n.id) from ChatMessageNotice n where n.recipientId=:uid and n.conversationKey=:key and n.read=false",Long.class)
+            .setParameter("uid",u.getId()).setParameter("key",key).getSingleResult();
+    }
     private ThreadView thread(User u,Access a){
         var rows=latest(a.key());
         ChatMessage last=rows.isEmpty()?null:rows.get(0);
@@ -119,10 +152,10 @@ public class MessagingController {
         if(preview!=null&&preview.length()>100)preview=preview.substring(0,100);
         if(a.group()!=null){
             Group g=a.group();
-            return new ThreadView(a.key(),"COURSE",g.name()==null||g.name().isBlank()?g.code():g.name(),g.code()+" · "+g.semester(),g.code(),g.semester(),null,groupMemberCount(g),preview,last==null?null:last.createdAt,!u.isSuspended());
+            return new ThreadView(a.key(),"COURSE",g.name()==null||g.name().isBlank()?g.code():g.name(),g.code()+" · "+g.semester(),g.code(),g.semester(),null,groupMemberCount(g),preview,last==null?null:last.createdAt,!u.isSuspended(),unread(u,a.key()));
         }
         User peer=a.peer();
-        return new ThreadView(a.key(),"DIRECT",label(peer),peer.getUsername()+" · "+peer.getRole(),null,null,person(peer),2,preview,last==null?null:last.createdAt,!u.isSuspended()&&peer.isActive()&&!peer.isSuspended());
+        return new ThreadView(a.key(),"DIRECT",label(peer),peer.getUsername()+" · "+peer.getRole(),null,null,person(peer),2,preview,last==null?null:last.createdAt,!u.isSuspended()&&peer.isActive()&&!peer.isSuspended(),unread(u,a.key()));
     }
     @GetMapping("/conversations")
     @Transactional(readOnly=true)
@@ -133,6 +166,76 @@ public class MessagingController {
         for(String key:dm){try{result.add(thread(u,access(u,key)));}catch(ResponseStatusException ignored){}}
         result.sort(Comparator.comparing(ThreadView::lastAt,Comparator.nullsLast(Comparator.reverseOrder())).thenComparing(ThreadView::title,String.CASE_INSENSITIVE_ORDER));
         return result;
+    }
+    // The delivery recipient was eligible at send time AND must still have
+    // access now. This prevents a deregistered student from receiving old previews.
+    private NoticeInbox inbox(User u,Long before){
+        Map<String,Group> myGroups=groups(u);
+        Set<String> keys=new HashSet<>(myGroups.keySet());
+        List<String> directKeys=em.createQuery("select distinct n.conversationKey from ChatMessageNotice n where n.recipientId=:uid and n.read=false and n.conversationKey like 'direct-%'",String.class)
+            .setParameter("uid",u.getId()).getResultList();
+        for(String key:directKeys){try{access(u,key);keys.add(key);}catch(ResponseStatusException ignored){}}
+        if(keys.isEmpty())return new NoticeInbox(0,Map.of(),List.of(),"0",false);
+        List<Object[]> grouped=em.createQuery("select n.conversationKey,count(n.id) from ChatMessageNotice n where n.recipientId=:uid and n.read=false and n.conversationKey in :keys group by n.conversationKey",Object[].class)
+            .setParameter("uid",u.getId()).setParameter("keys",keys).getResultList();
+        Map<String,Long> counts=new TreeMap<>();
+        for(Object[] row:grouped)counts.put((String)row[0],(Long)row[1]);
+        long total=counts.values().stream().mapToLong(Long::longValue).sum();
+        if(total==0)return new NoticeInbox(0,Map.of(),List.of(),"0",false);
+        String clause=before==null?"":" and n.id<:cursor";
+        var q=em.createQuery("select n,m from ChatMessageNotice n,ChatMessage m where n.messageId=m.id and n.recipientId=:uid and n.read=false and n.conversationKey in :keys"+clause+" order by n.id desc",Object[].class)
+            .setParameter("uid",u.getId()).setParameter("keys",keys);
+        if(before!=null)q.setParameter("cursor",before);
+        var rows=new ArrayList<>(q.setMaxResults(NOTICE_LIMIT+1).getResultList());
+        boolean more=rows.size()>NOTICE_LIMIT;if(more)rows.remove(rows.size()-1);
+        List<NoticeView> notices=rows.stream().map(row->{
+            ChatMessageNotice n=(ChatMessageNotice)row[0];ChatMessage m=(ChatMessage)row[1];Group g=myGroups.get(n.conversationKey);
+            String preview=m.text==null||m.text.isBlank()?m.fileName==null?"New message":"Attachment · "+m.fileName:m.text;
+            if(preview.length()>160)preview=preview.substring(0,160);
+            String title=g==null?m.senderName:g.name()==null||g.name().isBlank()?g.code():g.name();
+            return new NoticeView(n.id,m.id,n.conversationKey,g==null?"DIRECT":"COURSE",title,m.senderName,preview,m.createdAt);
+        }).toList();
+        // The count and latest IDs change even with concurrent/out-of-order commits.
+        String revision=total+":"+Integer.toUnsignedString(Objects.hash(counts,notices.stream().map(NoticeView::id).toList()),36);
+        return new NoticeInbox(total,counts,notices,revision,more);
+    }
+    @GetMapping("/notifications")
+    @Transactional(readOnly=true)
+    public ResponseEntity<NoticeInbox> notifications(@RequestParam(required=false) Long before,@AuthenticationPrincipal UserDetails d){
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(inbox(actor(d),before));
+    }
+    @GetMapping("/notifications/wait")
+    public ResponseEntity<NoticeInbox> waitNotifications(@RequestParam(required=false) String known,@AuthenticationPrincipal UserDetails d){
+        Long uid=reads.execute(status->{em.clear();return actor(d).getId();});
+        NoticeSignal signal=noticeSignals.computeIfAbsent(uid,k->new NoticeSignal());
+        long observed=signal.generation();
+        NoticeInbox current=reads.execute(status->{em.clear();return inbox(actor(d),null);});
+        // Do not occupy a database transaction/connection while waiting, and cap
+        // concurrent waiting requests on the free server. Clients poll on fallback.
+        if(known!=null&&known.length()<128&&known.equals(current.revision())&&waitSlots.tryAcquire()){
+            try{signal.awaitChange(observed,8000);}finally{waitSlots.release();}
+            current=reads.execute(status->{em.clear();return inbox(actor(d),null);});
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(current);
+    }
+    private void notifyAfterCommit(Collection<Long> recipients){
+        if(recipients.isEmpty())return;
+        Set<Long> ids=Set.copyOf(recipients);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
+            @Override public void afterCommit(){for(Long uid:ids){NoticeSignal signal=noticeSignals.get(uid);if(signal!=null)signal.wake();}}
+        });
+    }
+    @PostMapping("/{key}/read")
+    @Transactional
+    public Map<String,Object> markRead(@PathVariable String key,@RequestBody ReadRequest request,@AuthenticationPrincipal UserDetails d){
+        User u=actor(d);access(u,key);
+        Long through=request==null?null:request.throughMessageId();
+        ChatMessage seen=through==null?null:em.find(ChatMessage.class,through);
+        if(seen==null||!key.equals(seen.conversationKey))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Only a message in this conversation can be marked viewed.");
+        int marked=em.createQuery("update ChatMessageNotice n set n.read=true where n.recipientId=:uid and n.conversationKey=:key and n.messageId<=:through and n.read=false")
+            .setParameter("uid",u.getId()).setParameter("key",key).setParameter("through",through).executeUpdate();
+        if(marked>0)notifyAfterCommit(List.of(u.getId()));
+        return Map.of("markedRead",marked,"unreadCount",unread(u,key));
     }
     @GetMapping("/search")
     @Transactional(readOnly=true)
@@ -188,6 +291,12 @@ public class MessagingController {
         if(attachment!=null){m.fileName=attachment.name();m.fileType=attachment.type();m.fileSize=(long)attachment.bytes().length;}
         em.persist(m);em.flush();
         if(attachment!=null){ChatAttachment payload=new ChatAttachment();payload.messageId=m.id;payload.payload=attachment.bytes();em.persist(payload);}
+        Set<Long> recipients=new LinkedHashSet<>();
+        if(a.group()!=null)groupMembers(a.group()).stream().map(Person::id).filter(id->!id.equals(u.getId())).forEach(recipients::add);
+        else if(!a.peer().getId().equals(u.getId()))recipients.add(a.peer().getId());
+        for(Long recipient:recipients)em.persist(new ChatMessageNotice(m.id,recipient,key));
+        // Persist and fan out together; no event is emitted for rolled-back sends.
+        notifyAfterCommit(recipients);
         return view(m,u);
     }
     @GetMapping("/attachments/{id}")
