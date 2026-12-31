@@ -16,7 +16,7 @@ const HOSTEL_TABS = [
 ];
 
 const HostelRequestPage = () => {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const { can, role } = useRbac();
   const canCreate = can({ module: 'HOSTEL', action: 'CREATE' });
   const canHandle = can({ module: 'HOSTEL', action: 'APPROVE' }) || role === 'ADMIN' || role === 'WARDEN';
@@ -30,6 +30,7 @@ const HostelRequestPage = () => {
   const [roomEntries, setRoomEntries] = useState([]);
   const [enrollForm, setEnrollForm] = useState({
     preference: '2-Sharing AC Block',
+    block: 'Block A',
     academicTerm: '2026-2027 · Odd Sem',
     notes: '',
   });
@@ -105,40 +106,7 @@ const HostelRequestPage = () => {
         accent={`${activeTab}.`}
         subtitle="Hostel enrollment, room registration, live RFID power meter, out-pass workflows & room allotment details."
         viewOnly={!canCreate}
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Link
-              to="/portal/klerp/nodue"
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] px-3.5 py-2 text-xs font-bold text-slate-200"
-            >
-              No-Due Status
-            </Link>
-            <Link
-              to="/portal/finance/fees?tab=quickpay&head=HOSTEL"
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-red-600 hover:bg-red-700 px-4 py-2 text-xs font-black uppercase tracking-wider text-white"
-            >
-              <CreditCard size={14} aria-hidden="true" /> Pay Hostel Fee (Razorpay)
-            </Link>
-          </div>
-        }
       />
-
-      <div className="flex flex-wrap gap-2">
-        {HOSTEL_TABS.map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            onClick={() => setSearchParams({ tab })}
-            className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
-              activeTab === tab
-                ? 'bg-red-600 text-white shadow-lg shadow-red-600/20'
-                : 'border border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.07]'
-            }`}
-          >
-            {tab}
-          </button>
-        ))}
-      </div>
 
       {error && <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</div>}
       {message && (
@@ -151,6 +119,7 @@ const HostelRequestPage = () => {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {canCreate && (
             <GatePassRequestForm
+              roomInfo={roomInfo}
               onSubmitted={async () => {
                 setError('');
                 setMessage('Out-pass request submitted to Warden for approval.');
@@ -173,7 +142,7 @@ const HostelRequestPage = () => {
                   'HOSTEL_ENROLLMENT',
                   {
                     title: enrollForm.preference,
-                    metaValue: enrollForm.academicTerm,
+                    metaValue: enrollForm.academicTerm + ' · Block: ' + enrollForm.block,
                     details: enrollForm.notes || 'New hostel enrollment application',
                   },
                   'Hostel enrollment request submitted to Hostel / Warden Office.',
@@ -197,6 +166,7 @@ const HostelRequestPage = () => {
                 <option value="3-Sharing AC Block">3-Sharing AC Block</option>
                 <option value="4-Sharing Standard">4-Sharing Standard</option>
               </select>
+              <label className="block text-xs">Preferred hostel block<input required maxLength={80} value={enrollForm.block} onChange={e=>setEnrollForm({...enrollForm,block:e.target.value})} className="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2" /></label>
               <input
                 type="text"
                 required
@@ -278,16 +248,7 @@ const HostelRequestPage = () => {
                 <span>Room &amp; Bed Registration</span>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <select
-                  value={roomForm.block}
-                  onChange={(e) => setRoomForm({ ...roomForm, block: e.target.value })}
-                  className="rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-xs text-white"
-                >
-                  <option value="Block A">Himalaya Block A</option>
-                  <option value="Block B">Nilgiri Block B</option>
-                  <option value="Block C">Vindhya Block C</option>
-                  <option value="Kaveri Girls Block">Kaveri Block</option>
-                </select>
+                <input aria-label="Preferred hostel block" required maxLength={80} value={roomForm.block} onChange={e=>setRoomForm({...roomForm,block:e.target.value})} className="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-xs text-white" />
                 <input
                   type="text"
                   required
@@ -387,7 +348,7 @@ const HostelRequestPage = () => {
             </div>
             <div className="rounded-xl border border-white/10 bg-black/30 p-4">
               <div className="text-[11px] uppercase tracking-wider text-slate-400">Last Sync Timestamp</div>
-              <div className="mt-1 text-xs font-mono text-emerald-400">{roomInfo?.lastMeterSyncAt || 'Active'}</div>
+              <div className="mt-1 text-xs font-mono text-emerald-400">{roomInfo?.meterSyncedAt || 'Active'}</div>
             </div>
           </div>
         </div>
@@ -398,7 +359,7 @@ const HostelRequestPage = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
               <div className="text-[11px] uppercase tracking-wider text-slate-400">Resident / University ID</div>
-              <div className="mt-1 text-sm font-bold text-white">{roomInfo?.name || 'Student'} ({roomInfo?.username || '—'})</div>
+              <div className="mt-1 text-sm font-bold text-white">{roomInfo?.studentName || 'Student'} ({roomInfo?.studentUsername || '—'})</div>
               <div className="text-xs text-emerald-400 mt-1">{roomInfo?.allocationStatus || 'PENDING'}</div>
             </div>
             <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
@@ -415,7 +376,7 @@ const HostelRequestPage = () => {
               <div className="text-[11px] uppercase tracking-wider text-slate-400">Gate Pass History</div>
               <div className="mt-1 text-sm font-bold text-white">{roomInfo?.totalPassesRequested ?? passes.length} Total</div>
               <div className="text-xs text-slate-400 mt-1">
-                Approved: {roomInfo?.approvedPassesCount ?? 0} · Pending: {roomInfo?.pendingOutPassesCount ?? 0}
+                Approved: {passes.filter(p=>p.status==='WARDEN_APPROVED').length} · Pending: {passes.filter(p=>p.status==='REQUESTED').length}
               </div>
             </div>
           </div>
