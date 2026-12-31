@@ -69,7 +69,7 @@ const WORKFLOW_STAGES = [
     summary: 'Generate INR 15,000 demo registration fee demand, Razorpay order, and fee ledger. Verified payment unlocks enrollment.',
     highlights: [
       'Creates ADM-APP fee ledger demand and Razorpay payment order',
-      'HMAC-SHA256 verification captures transaction (simulated test gateway)',
+      'Verify the test payment',
       'Captured payment is required before University ID issuance unlocks',
     ],
   },
