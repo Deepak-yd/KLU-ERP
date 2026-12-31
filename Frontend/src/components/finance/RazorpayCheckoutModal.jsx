@@ -30,7 +30,7 @@ const BANKS = ['State Bank of India', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'K
 const PROCESS_STEPS = [
   'Initializing Razorpay Order & Checksum',
   'Authorizing Payment Instrument',
-  'Verifying HMAC-SHA256 Gateway Signature',
+  'Verifying payment',
   'Syncing Fee Ledger, Hall Ticket & No-Due Clearance',
 ];
 
@@ -396,7 +396,7 @@ const RazorpayCheckoutModal = ({
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
                 <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-400">
                   <Lock size={13} className="text-emerald-400" />
-                  256-bit HMAC-SHA256 Secured Checkout
+                  Payment verification
                 </span>
                 <div className="flex items-center gap-2.5">
                   <button
@@ -423,7 +423,7 @@ const RazorpayCheckoutModal = ({
                 <Loader2 size={24} className="animate-spin text-red-500" />
                 <div>
                   <h3 className="text-base font-black text-white">Processing Razorpay Transaction...</h3>
-                  <p className="text-xs text-slate-400">Please wait while we verify signature and sync ERP records.</p>
+                  <p className="text-xs text-slate-400">Verifying payment…</p>
                 </div>
               </div>
               <div className="space-y-2.5">

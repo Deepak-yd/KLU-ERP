@@ -81,7 +81,7 @@ const FeeSummaryStrip = ({
           <option value="NETBANKING" className="bg-[#101015]">NetBanking</option>
           <option value="WALLET" className="bg-[#101015]">Digital Wallets</option>
         </select>
-        <p className="text-[11px] text-slate-400">HMAC-SHA256 verified + GST Receipt sync</p>
+        <p className="text-[11px] text-slate-400">Payment verification and receipts</p>
       </Card>
     </section>
   );
