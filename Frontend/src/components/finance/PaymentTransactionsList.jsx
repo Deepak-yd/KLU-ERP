@@ -1,3 +1,4 @@
+import RecordDetails from '../ui/RecordDetails.jsx';
 import React from 'react';
 import { Download, RotateCcw, ShieldCheck } from 'lucide-react';
 import { Can } from '../../context/RbacContext.jsx';
@@ -21,7 +22,7 @@ const PaymentTransactionsList = ({
         <span className="text-[11px] font-semibold text-slate-400">{transactions.length} transactions</span>
       </div>
       <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-        {transactions.slice(0, 15).map((tx) => {
+        {transactions.map((tx) => {
           const sameCollector = tx.collectedBy && currentUsername && tx.collectedBy.toLowerCase() === currentUsername.toLowerCase();
           return (
             <div key={tx.id} className="rounded-xl border border-white/10 bg-black/30 p-3 text-xs flex flex-wrap items-center justify-between gap-2">
@@ -31,7 +32,8 @@ const PaymentTransactionsList = ({
                   Order: {tx.razorpayOrderId} · Payment: {tx.razorpayPaymentId} · INR {(tx.amountPaise / 100).toFixed(2)}
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <RecordDetails title={tx.receiptNo || 'Payment transaction'} fields={[{label:'Receipt',value:tx.receiptNo},{label:'Student ID',value:tx.studentUsername},{label:'Fee head',value:tx.feeHead},{label:'Order ID',value:tx.razorpayOrderId},{label:'Payment ID',value:tx.razorpayPaymentId},{label:'Amount',value:Number.isFinite(tx.amountPaise)?`INR ${(tx.amountPaise/100).toFixed(2)}`:null},{label:'Status',value:tx.status}]}/>
                 <span className={`font-bold ${
                   tx.status === 'CAPTURED'
                     ? 'text-emerald-400'

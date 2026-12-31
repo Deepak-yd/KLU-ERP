@@ -29,7 +29,7 @@ const FeeSummaryStrip = ({
           <Wallet size={15} className="text-sky-400" />
         </div>
         <p className="text-2xl font-black text-white tabular-nums">{formatInr(totalAssessed)}</p>
-        <p className="text-xs text-slate-400 truncate">{fees.length} ledger item(s) · {termLabel}</p>
+        <p className="text-xs text-slate-400 break-words">{fees.length} ledger item(s) · {termLabel}</p>
       </Card>
 
       <Card className="border-white/10 bg-white/[0.04] p-5 space-y-2">
