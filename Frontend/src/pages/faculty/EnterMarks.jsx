@@ -266,6 +266,7 @@ const EnterMarks = () => {
         title="Marks Ledger"
         columns={columns}
         rows={marksList}
+        getDetails={r=>({title:`${r.studentName || r.studentId} · ${r.subjectName || r.courseCode}`,fields:[{label:'Student ID',value:r.studentId},{label:'Student name',value:r.studentName},{label:'Course code',value:r.courseCode},{label:'Course / subject',value:r.subjectName},{label:'Semester',value:r.semester},{label:'Marks',value:r.marks},{label:'Grade',value:r.grade},{label:'Publication status',value:r.approvalStatus}]})}
         loading={loading}
         filterOptions={['DRAFT', 'VERIFIED', 'PUBLISHED']}
         filterField="approvalStatus"
