@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Download } from 'lucide-react';
 import PageHeader from '../../components/ui/PageHeader.jsx';
-import StudentInfoNav, { STUDENT_INFO_SECTIONS } from '../../components/students/StudentInfoNav.jsx';
+import { STUDENT_INFO_SECTIONS } from '../../components/students/StudentInfoNav.jsx';
 import StudentSearchBar from '../../components/students/StudentSearchBar.jsx';
 import StudentProfilesTable from '../../components/students/StudentProfilesTable.jsx';
 import StudentProfileView from '../../components/students/StudentProfileView.jsx';
@@ -121,81 +121,75 @@ const StudentDirectory = () => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-3">
-          <StudentInfoNav sections={sections} activeSection={activeSection} onSelectSection={selectSection} />
-        </div>
+      <div className="space-y-5 min-w-0">
+        {activeSection !== 'list' && (
+          <StudentSearchBar
+            students={students}
+            selectedStudentId={selectedStudentId}
+            onSelectStudent={(id) => {
+              setSelectedStudentId(id);
+              loadDossier(id);
+            }}
+            onSearch={(id) => loadDossier(id || selectedStudentId)}
+            onReset={handleResetSearch}
+            submitLabel={GET_LABEL_SECTIONS.has(activeSection) ? 'Get' : 'Search'}
+            showYearSemester={YEAR_SEM_SECTIONS.has(activeSection)}
+            academicYear={academicYear}
+            onChangeAcademicYear={setAcademicYear}
+            semester={semester}
+            onChangeSemester={setSemester}
+            extraAction={
+              activeSection === 'attendance-download' && dossier ? (
+                <button
+                  type="button"
+                  onClick={() => downloadAttendanceCsv(dossier)}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white"
+                >
+                  <Download size={14} aria-hidden="true" />
+                  <span>Export CSV</span>
+                </button>
+              ) : null
+            }
+          />
+        )}
 
-        <div className="lg:col-span-9 space-y-5 min-w-0">
-          {activeSection !== 'list' && (
-            <StudentSearchBar
-              students={students}
-              selectedStudentId={selectedStudentId}
-              onSelectStudent={(id) => {
-                setSelectedStudentId(id);
-                loadDossier(id);
-              }}
-              onSearch={(id) => loadDossier(id || selectedStudentId)}
-              onReset={handleResetSearch}
-              submitLabel={GET_LABEL_SECTIONS.has(activeSection) ? 'Get' : 'Search'}
-              showYearSemester={YEAR_SEM_SECTIONS.has(activeSection)}
-              academicYear={academicYear}
-              onChangeAcademicYear={setAcademicYear}
-              semester={semester}
-              onChangeSemester={setSemester}
-              extraAction={
-                activeSection === 'attendance-download' && dossier ? (
-                  <button
-                    type="button"
-                    onClick={() => downloadAttendanceCsv(dossier)}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white"
-                  >
-                    <Download size={14} aria-hidden="true" />
-                    <span>Export CSV</span>
-                  </button>
-                ) : null
-              }
-            />
-          )}
-
-          {loadingDossier && activeSection !== 'list' ? (
-            <div className="h-56 animate-pulse rounded-2xl border border-white/10 bg-white/[0.04]" />
-          ) : (
-            <>
-              {activeSection === 'list' && (
-                <StudentProfilesTable
-                  students={students}
-                  loading={loadingList}
-                  onViewStudent={handleViewStudentFromTable}
-                />
-              )}
-              {activeSection === 'profile' && <StudentProfileView dossier={dossier} />}
-              {activeSection === 'end-exam' && (
-                <StudentMarksView dossier={dossier} mode="end-exam" academicYear={academicYear} semester={semester} />
-              )}
-              {activeSection === 'internals' && (
-                <StudentMarksView dossier={dossier} mode="internals" />
-              )}
-              {(activeSection === 'attendance' || activeSection === 'attendance-download') && (
-                <StudentAttendanceView
-                  dossier={dossier}
-                  allowDownload={activeSection === 'attendance-download'}
-                  academicYear={academicYear}
-                  semester={semester}
-                />
-              )}
-              {(activeSection === 'fees' || activeSection === 'fee-verification') && (
-                <StudentFeeView dossier={dossier} verificationMode={activeSection === 'fee-verification'} />
-              )}
-              {activeSection === 'hostel' && <StudentHostelView dossier={dossier} />}
-              {activeSection === 'discipline' && <StudentDisciplineView dossier={dossier} />}
-              {activeSection === 'timetable' && (
-                <StudentTimetableView dossier={dossier} academicYear={academicYear} semester={semester} />
-              )}
-              {activeSection === 'awards' && <StudentAwardsView dossier={dossier} />}
-            </>
-          )}
-        </div>
+        {loadingDossier && activeSection !== 'list' ? (
+          <div className="h-56 animate-pulse rounded-2xl border border-white/10 bg-white/[0.04]" />
+        ) : (
+          <>
+            {activeSection === 'list' && (
+              <StudentProfilesTable
+                students={students}
+                loading={loadingList}
+                onViewStudent={handleViewStudentFromTable}
+              />
+            )}
+            {activeSection === 'profile' && <StudentProfileView dossier={dossier} />}
+            {activeSection === 'end-exam' && (
+              <StudentMarksView dossier={dossier} mode="end-exam" academicYear={academicYear} semester={semester} />
+            )}
+            {activeSection === 'internals' && (
+              <StudentMarksView dossier={dossier} mode="internals" />
+            )}
+            {(activeSection === 'attendance' || activeSection === 'attendance-download') && (
+              <StudentAttendanceView
+                dossier={dossier}
+                allowDownload={activeSection === 'attendance-download'}
+                academicYear={academicYear}
+                semester={semester}
+              />
+            )}
+            {(activeSection === 'fees' || activeSection === 'fee-verification') && (
+              <StudentFeeView dossier={dossier} verificationMode={activeSection === 'fee-verification'} />
+            )}
+            {activeSection === 'hostel' && <StudentHostelView dossier={dossier} />}
+            {activeSection === 'discipline' && <StudentDisciplineView dossier={dossier} />}
+            {activeSection === 'timetable' && (
+              <StudentTimetableView dossier={dossier} academicYear={academicYear} semester={semester} />
+            )}
+            {activeSection === 'awards' && <StudentAwardsView dossier={dossier} />}
+          </>
+        )}
       </div>
     </div>
   );
