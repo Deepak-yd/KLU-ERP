@@ -27,7 +27,7 @@ const Quiz = () => {
             <h2 className="text-3xl font-black italic tracking-tighter uppercase text-slate-900 dark:text-white">
               Validation <span className="text-red-600">Session.</span>
             </h2>
-            <p className="text-[10px] font-black uppercase tracking-[0.4em] text-slate-500 opacity-60 italic">Node: COG_TEST_MOD_4 // Neural Logic Sync: ACTIVE</p>
+            <p className="text-[10px] font-black uppercase tracking-[0.4em] text-slate-500 opacity-60 italic">Quiz</p>
           </div>
         </div>
         <Card className="flex items-center gap-4 bg-[#0a0a0b] px-8 py-5 border-red-600/20 rounded-2xl shadow-glow shadow-red-600/10">
