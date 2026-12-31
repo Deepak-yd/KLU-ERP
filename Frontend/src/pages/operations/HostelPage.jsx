@@ -8,8 +8,8 @@ import GatePassList from '../../components/hostel/GatePassList.jsx';
 import HostelResidentsTable from '../../components/hostel/HostelResidentsTable.jsx';
 
 const HostelPage = () => {
-  const { can } = useRbac();
-  const canCreate = can({ module: 'HOSTEL', action: 'CREATE' });
+  const { can, role } = useRbac();
+  const canCreate = role === 'STUDENT' && can({ module: 'HOSTEL', action: 'CREATE' });
   const canApprove = can({ module: 'HOSTEL', action: 'APPROVE' });
   const canDelete = can({ module: 'HOSTEL', action: 'DELETE' });
 

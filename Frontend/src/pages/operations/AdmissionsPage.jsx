@@ -190,8 +190,8 @@ const AdmissionsPage = () => {
   };
   const handleVerify=async(app,review)=>{
     setError('');setBusyAppId(app.id);
-    try{await apiFetch('/api/admissions/'+app.id+'/verify',{method:'POST',body:JSON.stringify(review)});setNotice('Application verified; independent approval required.');await loadData();}
-    catch(err){setError(err.message||'Verification failed.')}finally{setBusyAppId(null)}
+    try{const saved=await apiFetch('/api/admissions/'+app.id+'/verify',{method:'POST',body:JSON.stringify(review)});if(saved?.status!=='DOCS_VERIFIED') throw new Error('Verification was not confirmed by the server. Please refresh and try again.');setApplications(current=>current.map(row=>row.id===saved.id?{...row,...saved}:row));setNotice('Verification saved. A different authorized officer must approve the application.');await loadData();return saved;}
+    catch(err){setError(err.message||'Verification failed.');throw err;}finally{setBusyAppId(null)}
   };
   const handleApprove=async(app,rank)=>{
     setError('');setBusyAppId(app.id);
@@ -252,7 +252,8 @@ const AdmissionsPage = () => {
         eyebrow="Admissions Office"
         title={{dashboard:'Admission',new:'New',applications:'All',verification:'Application',payments:'Admission',enrollment:'Enrollment &'}[tab]}
         accent={{dashboard:'Dashboard',new:'Application',applications:'Applications',verification:'Verification',payments:'Finance',enrollment:'Student IDs'}[tab]}
-        subtitle={{dashboard:'Follow application review, payment and enrollment status.',new:'Submit applicant information before review.',applications:'Track the current stage of each application.',verification:'Record manual document and eligibility reviews, then obtain independent approval.',payments:'Generate and capture the registration fee only after approval.',enrollment:'Confirm paid admissions, issue IDs and track student onboarding.'}[tab]}
+        showSubtitle={tab==='verification'||tab==='payments'||tab==='enrollment'}
+        subtitle={{dashboard:'Follow application review, payment and enrollment status.',new:'Submit applicant information before review.',applications:'Track the current stage of each application.',verification:'Save the review; a different officer approves.',payments:'Payment opens after approval.',enrollment:'Issue IDs after payment.'}[tab]}
         actions={
           <div className="flex flex-wrap items-center gap-2.5">
             {tab==='enrollment'&&<button

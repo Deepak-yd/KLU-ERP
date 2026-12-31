@@ -138,7 +138,8 @@ const CampusServicesHub = () => {
           <Can module="PROCUREMENT_ASSETS" action="CREATE">
             <form onSubmit={handleCreateIndent} className="grid grid-cols-1 sm:grid-cols-4 gap-2">
               <input type="text" required placeholder="Item" value={indentForm.itemName} onChange={(e) => setIndentForm({ ...indentForm, itemName: e.target.value })} className="sm:col-span-2 rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-white" />
-              <input type="number" required min="1" placeholder="Cost" value={indentForm.estimatedCost} onChange={(e) => setIndentForm({ ...indentForm, estimatedCost: e.target.value })} className="rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-white" />
+              <input type="number" required min="1" step="1" aria-label="Quantity" placeholder="Quantity" value={indentForm.quantity} onChange={e => setIndentForm({ ...indentForm, quantity: e.target.value })} className="rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-white" />
+              <input type="number" required min="1" step="0.01" placeholder="Cost" value={indentForm.estimatedCost} onChange={(e) => setIndentForm({ ...indentForm, estimatedCost: e.target.value })} className="rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-white" />
               <button type="submit" className="rounded-lg bg-red-600 hover:bg-red-700 px-2 py-1.5 text-xs font-semibold text-white">Indent</button>
             </form>
           </Can>
