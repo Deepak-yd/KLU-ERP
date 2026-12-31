@@ -40,7 +40,6 @@ const Overview = lazy(() => import('./pages/Overview'));
 const Profile = lazy(() => import('./pages/Profile.jsx'));
 const AssignmentDetail = lazy(() => import('./pages/lms/AssignmentDetail.jsx'));
 const ModuleExplorer = lazy(() => import('./pages/lms/ModuleExplorer.jsx'));
-const DashboardPage = lazy(() => import('./pages/DashboardPage.jsx'));
 const WorkflowsHub = lazy(() => import('./pages/WorkflowsHub.jsx'));
 const ExamHub = lazy(() => import('./pages/academic/ExamHub.jsx'));
 const AdmissionsFinanceHr = lazy(() => import('./pages/operations/AdmissionsFinanceHr.jsx'));
@@ -92,8 +91,8 @@ function App() {
           <Route path="/portal/*" element={<DashboardLayout />}>
             <Route index element={<PortalIndex />} />
             <Route path="overview" element={<Overview />} />
-            <Route path="dashboard" element={<DashboardPage />} />
-            <Route path="analytics" element={<DashboardPage />} />
+            <Route path="dashboard" element={<Navigate to="/portal/overview" replace />} />
+            <Route path="analytics" element={<Navigate to="/portal/overview" replace />} />
             <Route path="workflows" element={<WorkflowsHub />} />
             <Route path="exams" element={<ExamHub />} />
             <Route path="admissions" element={<AdmissionsPage />} />
@@ -135,7 +134,7 @@ function App() {
             <Route path="faculty/marks" element={<FacultyEnterMarks />} />
             <Route path="faculty/marks-view" element={<MarksLedgerPage />} />
 
-            <Route path="admin/dashboard" element={<DashboardPage />} />
+            <Route path="admin/dashboard" element={<Navigate to="/portal/overview" replace />} />
             <Route path="admin/users" element={<AdminUserManagement />} />
             <Route path="admin/courses" element={<AdminCourses />} />
             <Route path="admin/academic-terms" element={<AcademicTerms />} />
