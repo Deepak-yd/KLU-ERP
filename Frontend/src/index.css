@@ -563,3 +563,25 @@ html[data-theme='light'] .spatial-surface:hover {
 /* Keep dialog titles and their close button paired even on narrow screens. */
 .portal-root main > div [role="dialog"] > div:first-child:has(button[aria-label="Close"]) { flex-wrap: nowrap; align-items: flex-start; gap: .5rem; }
 .portal-root main > div [role="dialog"] > div:first-child button[aria-label="Close"] { min-width: 2.5rem; min-height: 2.5rem; flex: 0 0 auto; }
+
+
+/* Long onboarding URLs and identifiers must never widen the workspace. */
+.portal-root main > div code { overflow-wrap: anywhere; word-break: break-word; }
+.portal-root main > div :is(.flex,.inline-flex):has(> code) { flex-wrap: wrap; }
+/* On small workspaces each ordinary record becomes a readable card. */
+.portal-root main > div table :is(th, td) { overflow-wrap: normal; word-break: normal; }
+.portal-root main > div table[data-erp-responsive="matrix"] { min-width: max-content; width: 100%; }
+.portal-root main > div table[data-erp-responsive="matrix"] :is(th, td) { white-space: nowrap; overflow-wrap: normal; }
+@container erp-workspace (max-width: 46rem) {
+  .portal-root main > div table[data-erp-responsive="stacked"] { display: block; width: 100%; min-width: 0 !important; max-width: 100%; border-spacing: 0; border-collapse: separate; }
+  .portal-root main > div table[data-erp-responsive="stacked"] thead { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .portal-root main > div table[data-erp-responsive="stacked"] tbody { display: grid; gap: .75rem; min-width: 0; }
+  .portal-root main > div table[data-erp-responsive="stacked"] tbody tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); min-width: 0; gap: .625rem; padding: .875rem; border: 1px solid rgb(148 163 184 / .2); border-radius: 1rem; background: rgb(148 163 184 / .035); }
+  .portal-root main > div table[data-erp-responsive="stacked"] tbody tr :is(td,th) { display: block; padding: .375rem 0; min-width: 0; max-width: 100%; text-align: start; white-space: normal; overflow-wrap: break-word; word-break: normal; }
+  .portal-root main > div table[data-erp-responsive="stacked"] tbody tr :is(td,th) :is(p,span,a,div,code,strong) { max-width: 100%; white-space: normal; overflow-wrap: break-word; word-break: normal; }
+  .portal-root main > div table[data-erp-responsive="stacked"] tbody tr :is(td,th)[data-mobile-label]::before { content: attr(data-mobile-label); display: block; margin-bottom: .25rem; color: rgb(148 163 184); font-size: .625rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+  .portal-root[data-theme="light"] main > div table[data-erp-responsive="stacked"] tbody tr :is(td,th)[data-mobile-label]::before { color: #475569; }
+  .portal-root main > div table[data-erp-responsive="stacked"] :is(td,th)[colspan] { grid-column: 1 / -1; }
+  .portal-root main > div table[data-erp-responsive="stacked"] :is(td,th) .truncate { text-overflow: clip; overflow: visible; }
+  .portal-root main > div table[data-erp-responsive="stacked"] tbody td :is(.flex,.inline-flex) { flex-wrap: wrap; }
+}
