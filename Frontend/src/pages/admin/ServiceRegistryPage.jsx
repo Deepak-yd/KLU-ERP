@@ -28,13 +28,15 @@ const ServiceRegistryPage = () => {
     loadRegistry(false);
   }, []);
 
+  const cloud = registry?.eurekaServerUrl?.startsWith('https://');
+
   return (
     <div className="space-y-6 pb-12">
       <PageHeader
         eyebrow="Spring Cloud Infrastructure"
         title="Eureka Services &"
         accent="API Gateway."
-        subtitle="Live Netflix Eureka discovery registry, Spring Cloud Gateway routing, and ERP microservice endpoints."
+        subtitle="Live Eureka discovery, gateway health, and ERP routing."
         actions={
           <button
             type="button"
@@ -66,7 +68,7 @@ const ServiceRegistryPage = () => {
                 </span>
               </div>
               <a
-                href={registry.eurekaServerUrl}
+                href={cloud ? registry.eurekaServerUrl + '/actuator/health' : registry.eurekaServerUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 text-xs font-mono text-red-400 hover:underline"
@@ -97,6 +99,7 @@ const ServiceRegistryPage = () => {
             <h2 className="flex items-center gap-2 text-sm font-black uppercase tracking-widest text-white">
               <Server size={16} className="text-red-500" /> Registered Eureka Instances
             </h2>
+            {!registry.registeredInstances?.length && <p className="text-xs text-slate-400">No instances currently discovered. Refresh after the cloud services wake.</p>}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
               {(registry.registeredInstances || []).map((inst) => (
                 <div key={inst.instanceId} className="rounded-xl border border-white/10 bg-white/[0.02] p-4 space-y-1 text-xs">
@@ -117,12 +120,13 @@ const ServiceRegistryPage = () => {
             <h2 className="flex items-center gap-2 text-sm font-black uppercase tracking-widest text-white">
               <ShieldCheck size={16} className="text-emerald-400" /> ERP Microservice Route Topology
             </h2>
+            {cloud && <p className="text-xs text-slate-400">Hosted gateway routes ERP API requests to the consolidated backend. The five domain profiles below describe the logical routes, not separate deployed instances.</p>}
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-white/10 text-[10px] uppercase tracking-wider text-slate-400">
                     <th className="py-2 pr-4">Service ID</th>
-                    <th className="py-2 pr-4">Profile Port</th>
+                    <th className="py-2 pr-4">Local Profile Port</th>
                     <th className="py-2 pr-4">Gateway Routes</th>
                     <th className="py-2 pr-4">Domain Responsibility</th>
                   </tr>
