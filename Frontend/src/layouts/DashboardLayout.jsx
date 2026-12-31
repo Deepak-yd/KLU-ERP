@@ -32,7 +32,7 @@ const DashboardLayout = () => {
     }
   }, [navigate, refreshRbac]);
 
-  const handleLogout = () => {
+  useEffect(() => { if (window.innerWidth < 1024) { setIsSidebarOpen(false); setIsHoverRevealed(false); } }, [location.pathname, location.search]); useEffect(() => { const media = window.matchMedia('(min-width: 1024px)'); const resize = () => { setIsSidebarOpen(media.matches); setIsHoverRevealed(false); }; const escape = (event) => { if (event.key === 'Escape') { setIsSidebarOpen(false); setIsHoverRevealed(false); } }; media.addEventListener('change', resize); window.addEventListener('keydown', escape); return () => { media.removeEventListener('change', resize); window.removeEventListener('keydown', escape); }; }, []); const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     clearRbac();
