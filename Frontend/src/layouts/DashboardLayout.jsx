@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useLocation, Outlet } from 'react-router-dom';
+import { useNavigate, useLocation, Outlet, Navigate } from 'react-router-dom';
 import {
   GraduationCap, CalendarCheck, FileText, Users, BookOpen, ClipboardList,
-  LayoutDashboard, QrCode, Wallet, Building2, UserPlus, Award, Briefcase,
+  QrCode, Wallet, Building2, UserPlus, Award, Briefcase,
   Compass, CreditCard, FolderKanban, GitPullRequest, HelpCircle, Home,
   Clock, Landmark, MessageSquare, Package, Bus, CheckSquare, Server, Wrench, User
 } from 'lucide-react';
@@ -96,9 +96,7 @@ const DashboardLayout = () => {
       { path: '/portal/overview', icon: Home, label: 'Home' },
     ];
     if (['STUDENT','FACULTY'].includes(role)) coreItems.push({path:'/portal/messages',icon:MessageSquare,label:'Messages'});
-    if (hasPerm('ANALYTICS', 'VIEW')) {
-      coreItems.push({ path: role==='ADMISSION'&&hasPerm('ADMISSION','VIEW')?'/portal/admissions?tab=dashboard':'/portal/dashboard', icon: LayoutDashboard, label: 'Dashboard' });
-    }
+
     if (role === 'ADMIN') coreItems.push({ path: '/portal/workflows', icon: GitPullRequest, label: 'Workflows' });
     coreItems.push({ path: '/portal/profile', icon: User, label: 'Profile' });
     if(role==='ADMIN'||rbacProfile?.scopedResponsibilities?.length) coreItems.push({path:'/portal/institution',icon:Building2,label:'Institution Governance'});
@@ -123,7 +121,6 @@ const DashboardLayout = () => {
         group: 'Admissions',
         items: [
           { path: '/portal/admissions?tab=new', icon: UserPlus, label: 'Admissions Desk', subItems: [
-             ...(role==='ADMIN'?[{ path: '/portal/admissions?tab=dashboard', label: 'Admission Dashboard' }]:[]),
              { path: '/portal/admissions?tab=new', label: 'New Application' },
              { path: '/portal/admissions?tab=applications', label: 'All Applications' },
              { path: '/portal/admissions?tab=verification', label: 'Application Verification' },
@@ -362,6 +359,8 @@ const DashboardLayout = () => {
   };
 
   const activeMenu = filterRoleMenu(buildDynamicMenu(), rbacProfile);
+  const legacyDashboard = /^\/portal\/(?:dashboard|analytics|admin\/dashboard)\/?$/.test(location.pathname);
+  const legacyAdmissionDashboard = location.pathname === '/portal/admissions' && new URLSearchParams(location.search).get('tab') === 'dashboard';
   const packageLabel = rbacProfile?.packageName || user.packageName || `${role} Package`;
   const moduleCount = rbacProfile?.allowedModules?.length || 0;
   const scopeBadge = `${role} • ${packageLabel}${rbacProfile?.hasCustomOverrides ? ' (Custom)' : ''} • ${moduleCount} Modules`;
@@ -414,7 +413,7 @@ const DashboardLayout = () => {
                 </div>
               </div>
             )}
-            {!rbacProfile ? (accessError ? <section role="alert" className="rounded-xl border border-red-500/40 p-6"><h1 className="font-bold">Unable to load authorized access</h1><p className="text-sm mt-2">The ERP connection or session is unavailable. Try refreshing your permissions or sign in again.</p><div className="flex gap-3 mt-4"><button onClick={refreshRbac} className="rounded-xl bg-red-600 px-4 py-2">Retry</button><button onClick={handleLogout} className="rounded-xl border px-4 py-2">Sign in again</button></div></section> : <p role="status" className="p-6">Loading authorized access…</p>) : routeAllowed(location.pathname+location.search,rbacProfile) ? <Outlet context={{activeMenu,role}} /> :
+            {!rbacProfile ? (accessError ? <section role="alert" className="rounded-xl border border-red-500/40 p-6"><h1 className="font-bold">Unable to load authorized access</h1><p className="text-sm mt-2">The ERP connection or session is unavailable. Try refreshing your permissions or sign in again.</p><div className="flex gap-3 mt-4"><button onClick={refreshRbac} className="rounded-xl bg-red-600 px-4 py-2">Retry</button><button onClick={handleLogout} className="rounded-xl border px-4 py-2">Sign in again</button></div></section> : <p role="status" className="p-6">Loading authorized access…</p>) : legacyDashboard ? <Navigate to="/portal/overview" replace /> : legacyAdmissionDashboard && routeAllowed('/portal/admissions?tab=new',rbacProfile) ? <Navigate to="/portal/admissions?tab=new" replace /> : routeAllowed(location.pathname+location.search,rbacProfile) ? <Outlet context={{activeMenu,role}} /> :
               <section role="alert" className="m-6 rounded-xl border border-red-500/40 p-6"><h1 className="text-xl font-bold">Access restricted</h1><p className="mt-2">This page is not available to your assigned role or access package.</p><button className="mt-4 rounded-lg bg-red-600 px-4 py-2 text-white" onClick={()=>navigate('/portal/overview')}>Return to home</button></section>}
           </div>
         </main>
