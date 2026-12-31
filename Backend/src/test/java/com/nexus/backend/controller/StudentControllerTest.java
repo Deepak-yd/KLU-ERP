@@ -30,13 +30,13 @@ class StudentControllerTest {
         UserRepository userRepo = mock(UserRepository.class);
 
         User u1 = User.builder()
-                .id(1L).username("2400031114").name("Aarav Sharma").email("aarav@klu.edu.in")
+                .id(1L).username("26000019999").name("Aarav Sharma").email("aarav@klu.edu.in")
                 .role(Role.STUDENT).hostelBlock("Tulip Block").roomNumber("304").active(true).build();
         User u2 = User.builder()
                 .id(2L).username("2400032222").name("Diya Nair").email("diya@klu.edu.in")
                 .role(Role.STUDENT).active(true).suspended(true).build();
 
-        Student s1 = Student.builder().id(10L).institutionalId("2400031114").name("Aarav Sharma")
+        Student s1 = Student.builder().id(10L).institutionalId("26000019999").name("Aarav Sharma")
                 .branch("Computer Science").admissionYear(2024).cgpa(9.3).attendancePercentage(90).user(u1).build();
         Student s2 = Student.builder().id(11L).institutionalId("2400032222").name("Diya Nair")
                 .branch("Electronics").admissionYear(2024).cgpa(8.7).attendancePercentage(82).user(u2).build();
@@ -57,7 +57,7 @@ class StudentControllerTest {
         assertTrue(all.get(1).suspended());
 
         StudentDossierResponse dossier = controller.getStudentDossier(10L);
-        assertEquals("2400031114", dossier.student().institutionalId());
+        assertEquals("26000019999", dossier.student().institutionalId());
         assertEquals("Tulip Block", dossier.student().hostelBlock());
         assertNotNull(dossier.extendedProfile());
         assertFalse(dossier.suspended());
@@ -70,12 +70,12 @@ class StudentControllerTest {
         StudentRepository studentRepo = mock(StudentRepository.class);
         UserRepository userRepo = mock(UserRepository.class);
 
-        User u1 = User.builder().id(1L).username("2400031114").name("Aarav Sharma").role(Role.STUDENT).build();
-        Student s1 = Student.builder().id(10L).institutionalId("2400031114").name("Aarav Sharma").user(u1).build();
+        User u1 = User.builder().id(1L).username("26000019999").name("Aarav Sharma").role(Role.STUDENT).build();
+        Student s1 = Student.builder().id(10L).institutionalId("26000019999").name("Aarav Sharma").user(u1).build();
         Subject os = Subject.builder().id(1L).code("24CS2101").name("Operating Systems").build();
         Subject dbms = Subject.builder().id(2L).code("24CS2202").name("Database Systems").build();
 
-        when(userRepo.findByUsername("2400031114")).thenReturn(Optional.of(u1));
+        when(userRepo.findByUsername("26000019999")).thenReturn(Optional.of(u1));
         when(studentRepo.findByUser(u1)).thenReturn(Optional.of(s1));
         when(attRepo.findByStudentId(10L)).thenReturn(List.of(
                 Attendance.builder().id(1L).student(s1).subject(os).courseCode("24CS2101").semester("2026-27 ODD").status(AttendanceStatus.PRESENT).date(LocalDate.of(2026, 8, 10)).build(),
@@ -85,7 +85,7 @@ class StudentControllerTest {
 
         StudentController controller = new StudentController(attRepo, markRepo, studentRepo, userRepo);
         UserDetails principal = org.springframework.security.core.userdetails.User
-                .withUsername("2400031114").password("x").roles("STUDENT").build();
+                .withUsername("26000019999").password("x").roles("STUDENT").build();
 
         List<StudentAttendanceResponse> filtered = controller.getMyAttendance("2026-2027", "Odd Sem", "24CS2101", principal);
         assertEquals(1, filtered.size());

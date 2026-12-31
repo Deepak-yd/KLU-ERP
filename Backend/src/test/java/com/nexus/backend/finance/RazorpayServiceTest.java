@@ -39,6 +39,7 @@ class RazorpayServiceTest {
                 mock(AuditService.class),
                 mock(EventBusService.class)
         );
+        ReflectionTestUtils.setField(service, "stubEnabled", true);
         ReflectionTestUtils.setField(service, "keyId", "rzp_test_NexusErp2026");
         ReflectionTestUtils.setField(service, "keySecret", "nexus_razorpay_test_secret_key_2026");
         ReflectionTestUtils.setField(service, "webhookSecret", "nexus_webhook_secret_2026");
@@ -52,19 +53,19 @@ class RazorpayServiceTest {
         StudentRepository studentRepo = mock(StudentRepository.class);
         UserRepository userRepo = mock(UserRepository.class);
 
-        User studentUser = User.builder().id(1L).username("2400031114").name("Aarav").role(Role.STUDENT).active(true).build();
-        Student student = Student.builder().id(5L).institutionalId("2400031114").user(studentUser).feeDue(2500.0).build();
+        User studentUser = User.builder().id(1L).username("26000019999").name("Aarav").role(Role.STUDENT).active(true).build();
+        Student student = Student.builder().id(5L).institutionalId("26000019999").user(studentUser).feeDue(2500.0).build();
 
-        when(userRepo.findByUsername("2400031114")).thenReturn(Optional.of(studentUser));
-        when(studentRepo.findByInstitutionalId("2400031114")).thenReturn(Optional.of(student));
+        when(userRepo.findByUsername("26000019999")).thenReturn(Optional.of(studentUser));
+        when(studentRepo.findByInstitutionalId("26000019999")).thenReturn(Optional.of(student));
         when(ledgerRepo.save(any(FeeLedger.class))).thenAnswer(inv -> {
             FeeLedger l = inv.getArgument(0);
             if (l.getId() == null) l.setId(100L);
             return l;
         });
         when(ledgerRepo.findById(100L)).thenReturn(Optional.of(FeeLedger.builder()
-                .id(100L).studentId("2400031114").feeHead("EXAM FEE").amount(2500.0).paidAmount(0.0).status("DUE").build()));
-        when(ledgerRepo.findByStudentIdOrderByCreatedAtDesc("2400031114")).thenReturn(List.of());
+                .id(100L).studentId("26000019999").feeHead("EXAM FEE").amount(2500.0).paidAmount(0.0).status("DUE").build()));
+        when(ledgerRepo.findByStudentIdOrderByCreatedAtDesc("26000019999")).thenReturn(List.of());
         when(txRepo.save(any(PaymentTransaction.class))).thenAnswer(inv -> {
             PaymentTransaction t = inv.getArgument(0);
             if (t.getId() == null) t.setId(50L);
@@ -72,18 +73,18 @@ class RazorpayServiceTest {
         });
 
         RazorpayService service = buildService(ledgerRepo, txRepo, studentRepo, userRepo);
-        var order = service.createQuickOrder("EXAM FEE", 2500.0, "2400031114");
+        var order = service.createQuickOrder("EXAM FEE", 2500.0, "26000019999");
         assertTrue(order.devStubMode());
         assertEquals(250000L, order.amountPaise());
 
         String sig = service.simulateDevSignature(order.orderId(), "pay_test_123");
         PaymentTransaction created = PaymentTransaction.builder()
-                .id(50L).demandId(100L).studentUsername("2400031114").feeHead("EXAM FEE")
+                .id(50L).demandId(100L).studentUsername("26000019999").feeHead("EXAM FEE")
                 .razorpayOrderId(order.orderId()).amountPaise(250000L).currency("INR")
                 .receiptNo(order.receiptNo()).status("CREATED").build();
         when(txRepo.findByRazorpayOrderId(order.orderId())).thenReturn(Optional.of(created));
 
-        PaymentTransaction captured = service.verifyAndCapture(order.orderId(), "pay_test_123", sig, "2400031114");
+        PaymentTransaction captured = service.verifyAndCapture(order.orderId(), "pay_test_123", sig, "26000019999");
         assertEquals("CAPTURED", captured.getStatus());
         assertEquals("pay_test_123", captured.getRazorpayPaymentId());
     }

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Lock, Package, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import {routeAllowed} from '../../utils/routeAccess.js';
 import Card from '../ui/Card.jsx';
 import { MODULE_METADATA, resolveModuleDestination } from '../../utils/moduleRoutes.js';
 
@@ -124,13 +125,13 @@ const ProfilePackageAccessSection = ({ profile, rbac, isAdmin }) => {
                   <ShieldCheck size={13} className="text-red-400" aria-hidden="true" />
                   {dest.mode}
                 </span>
-                <Link
+                {routeAllowed(dest.path,rbac) ? <Link
                   to={dest.path}
                   className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-white/15 bg-white/5 hover:bg-red-600 px-3 py-1.5 text-[11px] font-black uppercase tracking-wider text-white transition-colors"
                 >
                   <span>Open</span>
                   <ArrowUpRight size={13} aria-hidden="true" />
-                </Link>
+                </Link> : <span className="text-xs text-slate-500">No dedicated page</span>}
               </div>
             </Card>
           );

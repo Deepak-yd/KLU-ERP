@@ -3,8 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, Menu, Moon, Palette, Search, Sun, X } from 'lucide-react';
 import { ACCENT_OPTIONS, useTheme } from '../../context/ThemeContext.jsx';
-import { useRbac } from '../../context/RbacContext.jsx';
-import { apiFetch } from '../../utils/api.js';
 import NotificationPopover from './NotificationPopover.jsx';
 
 const TopHeader = ({
@@ -17,37 +15,10 @@ const TopHeader = ({
   onToggleSidebar,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [menuSearchHits, setMenuSearchHits] = useState([]);
   const [isAppearanceOpen, setIsAppearanceOpen] = useState(false);
   const searchInputRef = useRef(null);
   const navigate = useNavigate();
   const { isDarkMode, setIsDarkMode, accentColor, setAccentColor } = useTheme();
-  const { can } = useRbac();
-
-  useEffect(() => {
-    const trimmed = searchQuery.trim();
-    if (!trimmed) {
-      setMenuSearchHits([]);
-      return undefined;
-    }
-    let active = true;
-    const timer = window.setTimeout(async () => {
-      try {
-        const res = await apiFetch(`/api/klerp/menu-search?q=${encodeURIComponent(trimmed)}`);
-        if (!active || !Array.isArray(res)) return;
-        const allowed = res.filter(
-          (item) => !item.moduleCode || can({ module: item.moduleCode, action: 'VIEW' })
-        );
-        setMenuSearchHits(allowed.slice(0, 10));
-      } catch {
-        if (active) setMenuSearchHits([]);
-      }
-    }, 150);
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [searchQuery, can]);
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -61,10 +32,10 @@ const TopHeader = ({
   }, []);
 
   return (
-    <header className="portal-header relative flex-shrink-0 border-b border-white/10 bg-white/[0.03] h-20 md:h-24 flex items-center justify-between md:justify-end px-4 md:px-10 z-20">
+    <header className="portal-header relative flex-shrink-0 border-b border-white/10 bg-white/[0.03] h-20 md:h-24 flex items-center justify-between px-4 md:px-10 z-20">
       <button
         onClick={onToggleSidebar}
-        className="md:hidden p-3.5 bg-white/5 hover:bg-red-600 rounded-2xl border border-white/10"
+        className="p-3.5 bg-white/5 hover:bg-red-600 rounded-2xl border border-white/10"
         aria-label="Toggle sidebar"
       >
         {isSidebarOpen ? <X size={20} className="text-white" /> : <Menu size={20} className="text-white" />}
@@ -94,10 +65,10 @@ const TopHeader = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="SEARCH MODULES..."
+            placeholder="Search modules"
             className="bg-transparent border-none outline-none text-[9px] font-black tracking-[0.25em] w-40 placeholder:text-slate-600 text-white"
           />
-          <span className="rounded border border-white/15 bg-white/5 px-1.5 py-0.5 text-[9px] font-bold text-slate-400">⌘K</span>
+          <span className="rounded border border-white/15 bg-white/5 px-1.5 py-0.5 text-[9px] font-bold text-slate-400">Ctrl K</span>
           <AnimatePresence>
             {searchQuery.trim() && (
               <motion.div
@@ -107,16 +78,7 @@ const TopHeader = ({
                 className="absolute left-0 top-12 w-72 rounded-2xl border border-white/10 bg-[#0b0b0f]/95 backdrop-blur-xl p-2 shadow-2xl z-50 max-h-64 overflow-y-auto"
               >
                 {(() => {
-                  const localMatches = activeMenu
-                    .flatMap((g) => g.items)
-                    .filter((i) => i.label.toLowerCase().includes(searchQuery.toLowerCase()))
-                    .map((i) => ({ label: i.label, path: i.path, sectionLabel: 'Portal' }));
-                  const remoteMatches = menuSearchHits.map((m) => ({
-                    label: m.label,
-                    path: m.nexusPath,
-                    sectionLabel: m.sectionLabel,
-                  }));
-                  const combined = [...localMatches, ...remoteMatches];
+                  const combined = activeMenu.flatMap(g=>g.items.flatMap(i=>[i,...(i.subItems||[])].map(x=>({...x,sectionLabel:g.group})))).filter(i=>i.label.toLowerCase().includes(searchQuery.toLowerCase()));
                   const seen = new Set();
                   return combined.filter((item) => {
                     const key = `${item.label}|${item.path}`;

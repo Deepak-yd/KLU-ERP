@@ -40,7 +40,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/nexus_erp?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
-      APP_JWT_SECRET: ${APP_JWT_SECRET:-nexus-erp-dev-default-jwt-secret-key-2026-32b}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:?Set a strong JWT secret}
       EUREKA_ENABLED: "true"
       EUREKA_URI: http://eureka-server:8761/eureka/
     depends_on:
@@ -66,7 +66,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/nexus_erp?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
-      APP_JWT_SECRET: ${APP_JWT_SECRET:-nexus-erp-dev-default-jwt-secret-key-2026-32b}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:?Set a strong JWT secret}
       EUREKA_ENABLED: "true"
       EUREKA_URI: http://eureka-server:8761/eureka/
     depends_on:
@@ -92,7 +92,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/nexus_erp?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
-      APP_JWT_SECRET: ${APP_JWT_SECRET:-nexus-erp-dev-default-jwt-secret-key-2026-32b}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:?Set a strong JWT secret}
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-rzp_test_NexusErp2026}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-nexus_razorpay_test_secret_key_2026}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-nexus_webhook_secret_2026}
@@ -121,7 +121,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/nexus_erp?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
-      APP_JWT_SECRET: ${APP_JWT_SECRET:-nexus-erp-dev-default-jwt-secret-key-2026-32b}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:?Set a strong JWT secret}
       EUREKA_ENABLED: "true"
       EUREKA_URI: http://eureka-server:8761/eureka/
     depends_on:
@@ -147,7 +147,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/nexus_erp?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
-      APP_JWT_SECRET: ${APP_JWT_SECRET:-nexus-erp-dev-default-jwt-secret-key-2026-32b}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:?Set a strong JWT secret}
       EUREKA_ENABLED: "true"
       EUREKA_URI: http://eureka-server:8761/eureka/
     depends_on:
@@ -170,7 +170,7 @@ services:
       - "8080:8080"
     environment:
       EUREKA_URI: http://eureka-server:8761/eureka/
-      APP_JWT_SECRET: ${APP_JWT_SECRET:-nexus-erp-dev-default-jwt-secret-key-2026-32b}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:?Set a strong JWT secret}
     depends_on:
       eureka-server:
         condition: service_healthy

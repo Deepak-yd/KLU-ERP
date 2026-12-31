@@ -7,6 +7,7 @@ import {
 
 const ProfileOverviewTabs = ({
   activeTab,
+  allowedTabs,
   onChangeTab,
   disciplineCount = 0,
   isSuspended = false,
@@ -67,7 +68,7 @@ const ProfileOverviewTabs = ({
       aria-label="Profile sections"
       className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.03] p-2.5"
     >
-      {tabs.map((tab) => {
+      {tabs.filter(tab=>!allowedTabs||allowedTabs.includes(tab.id)).map((tab) => {
         const isActive = activeTab === tab.id;
         return (
           <button

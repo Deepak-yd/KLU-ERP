@@ -25,6 +25,10 @@ public class LmsSubmission {
     @Column(name = "submission_url", length = 1000)
     private String submissionUrl;
 
+    @Lob @Column(name="submission_text") private String submissionText;
+    @Column(length=1000) private String feedback;
+    @Column(name="graded_at") private LocalDateTime gradedAt;
+
     @Column(name = "score")
     private Double score;
 

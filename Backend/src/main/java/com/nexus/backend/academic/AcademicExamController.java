@@ -26,6 +26,7 @@ import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -55,6 +56,11 @@ public class AcademicExamController {
     private final AuditService auditService;
     private final EventBusService eventBusService;
     private final DepartmentScopeGuard departmentScopeGuard;
+
+    @Autowired(required = false)
+    private AcademicTermService academicTermService;
+    @Autowired(required = false)
+    private com.nexus.backend.institution.InstitutionService institutionService;
 
     @Autowired(required = false)
     private SemesterCourseRegistrationService semesterCourseRegistrationService;
@@ -328,6 +334,22 @@ public class AcademicExamController {
         );
     }
 
+    private void assertManagedEnrollment(User actor, Student student, String sem, String code, String section,
+                                         AcademicTerm.State... states) {
+        if(academicTermService==null) return;
+        if(sem==null || code==null || student==null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Academic term, course and student are required.");
+        var term=academicTermService.require(sem);
+        if(!Arrays.asList(states).contains(term.getState()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"This academic operation is not open for the term.");
+        boolean enrolled=registrationRepository.findByStudentUsernameIgnoreCaseAndSemesterIgnoreCaseOrderByCreatedAtDesc(
+            student.getInstitutionalId(),sem).stream().anyMatch(r->
+             SemesterCourseRegistrationService.isSavedStatus(r.getStatus()) && code.equalsIgnoreCase(r.getCourseCode()) &&
+             (section==null || section.equalsIgnoreCase(r.getSectionCode())) &&
+             (actor.getRole()==Role.ADMIN || actor.getRole()==Role.FACULTY && actor.getUsername().equalsIgnoreCase(r.getFacultyUsername())));
+        if(!enrolled) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Student is not enrolled in your allocated course section.");
+    }
+
     @PostMapping("/attendance")
     @PreAuthorize("isAuthenticated()")
     @Transactional
@@ -348,6 +370,7 @@ public class AcademicExamController {
         String cCode = request.courseCode() == null || request.courseCode().isBlank() ? null : request.courseCode().trim().toUpperCase(Locale.ROOT);
         String secCode = request.sectionCode() == null || request.sectionCode().isBlank() ? null : request.sectionCode().trim().toUpperCase(Locale.ROOT);
 
+        assertManagedEnrollment(actor,student,sem,cCode,secCode,AcademicTerm.State.CLASSES_ACTIVE);
         if (cCode != null && sem != null && secCode != null && sectionRepository != null && actor.getRole() == Role.FACULTY) {
             CourseSection sec = sectionRepository
                     .findBySemesterIgnoreCaseAndCourseCodeIgnoreCaseAndSectionCodeIgnoreCase(sem, cCode, secCode)
@@ -407,6 +430,14 @@ public class AcademicExamController {
     public Attendance updateAttendance(@PathVariable Long id, @RequestBody AttendanceEntryRequest request) {
         Attendance attendance = attendanceRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Attendance record not found."));
+        if(academicTermService!=null){
+            var auth=org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+            var actor=userRepository.findByUsername(auth.getName()).orElseThrow();
+            assertManagedEnrollment(actor,attendance.getStudent(),attendance.getSemester(),attendance.getCourseCode(),attendance.getSectionCode(),AcademicTerm.State.CLASSES_ACTIVE);
+            if(request.date()!=null && !request.date().equals(attendance.getDate()) ||
+               request.subjectId()!=null && (attendance.getSubject()==null || !request.subjectId().equals(attendance.getSubject().getId())))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Attendance identity cannot be changed.");
+        }
         if (request.status() != null) attendance.setStatus(request.status());
         if (request.date() != null) attendance.setDate(request.date());
         if (request.subjectId() != null) {
@@ -510,7 +541,11 @@ public class AcademicExamController {
         boolean allY = academicYear == null || academicYear.isBlank() || "All Years".equalsIgnoreCase(academicYear.trim());
         boolean allS = semester == null || semester.isBlank() || "All Semesters".equalsIgnoreCase(semester.trim());
 
+        if(!permissionService.hasPermission(actor,ErpModule.EXAMINATION,PermissionAction.VIEW))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Examination view permission required.");
         return markRepository.findAll().stream()
+                .filter(m -> academicTermService==null || actor.getRole()!=Role.STUDENT || "PUBLISHED".equals(m.getApprovalStatus()))
+                .filter(m -> academicTermService==null || actor.getRole()!=Role.FACULTY || m.getStudent()!=null&&semesterCourseRegistrationService.canReadStudent(actor,m.getStudent()))
                 .filter(m -> actor.getRole() != Role.STUDENT
                         || (m.getStudent() != null && actor.getUsername().equals(m.getStudent().getInstitutionalId())))
                 .filter(m -> effectiveDept == null || actor.getRole() == Role.STUDENT
@@ -554,6 +589,11 @@ public class AcademicExamController {
                 ? request.courseCode().trim().toUpperCase(Locale.ROOT)
                 : (subject == null ? null : subject.getCode());
 
+        if(request.marks()<0 || request.marks()>100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Marks must be 0–100.");
+        assertManagedEnrollment(actor,student,sem,cCode,null,AcademicTerm.State.EXAMINATION_ACTIVE);
+        if(academicTermService!=null && markRepository.findByStudentId(student.getId()).stream()
+            .anyMatch(m->sem.equalsIgnoreCase(m.getSemester())&&cCode.equalsIgnoreCase(m.getCourseCode())))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Mark already exists; edit the draft instead.");
         Mark saved = markRepository.save(Mark.builder()
                 .student(student)
                 .subject(subject)
@@ -582,6 +622,14 @@ public class AcademicExamController {
     ) {
         Mark mark = markRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Mark record not found."));
+        if(academicTermService!=null){
+            var actor=getCurrentUser(userDetails);
+            assertManagedEnrollment(actor,mark.getStudent(),mark.getSemester(),mark.getCourseCode(),null,AcademicTerm.State.EXAMINATION_ACTIVE);
+            if(!"DRAFT".equals(mark.getApprovalStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT,"Verified marks are frozen.");
+            if(request.marks()<0||request.marks()>100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Marks must be 0–100.");
+            if(request.subjectId()!=null && (mark.getSubject()==null || !request.subjectId().equals(mark.getSubject().getId())))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Mark identity cannot be changed.");
+        }
         mark.setMarks(request.marks());
         mark.setGrade(computeGrade(request.marks()));
         if (request.subjectId() != null) {
@@ -594,6 +642,13 @@ public class AcademicExamController {
     @PreAuthorize("isAuthenticated()")
     @RequirePermission(module = ErpModule.EXAMINATION, action = PermissionAction.DELETE)
     public void deleteMark(@PathVariable Long id) {
+        if(academicTermService!=null) {
+            var mark=markRepository.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+            var auth=org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+            var actor=userRepository.findByUsername(auth.getName()).orElseThrow();
+            assertManagedEnrollment(actor,mark.getStudent(),mark.getSemester(),mark.getCourseCode(),null,AcademicTerm.State.EXAMINATION_ACTIVE);
+            if(!"DRAFT".equals(mark.getApprovalStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT,"Verified and published marks cannot be deleted.");
+        }
         markRepository.deleteById(id);
     }
 
@@ -643,6 +698,12 @@ public class AcademicExamController {
                     skipped.add(line);
                     continue;
                 }
+                if(academicTermService!=null){
+                    try {
+                        assertManagedEnrollment(actor,student,sem,subject==null?null:subject.getCode(),null,AcademicTerm.State.EXAMINATION_ACTIVE);
+                        if(markRepository.findByStudentId(student.getId()).stream().anyMatch(m->sem.equalsIgnoreCase(m.getSemester())&&subject.getCode().equalsIgnoreCase(m.getCourseCode()))) {skipped.add(line);continue;}
+                    }catch(ResponseStatusException ex){skipped.add(line);continue;}
+                }
                 markRepository.save(Mark.builder()
                         .student(student)
                         .subject(subject)
@@ -650,9 +711,9 @@ public class AcademicExamController {
                         .courseCode(subject == null ? null : subject.getCode())
                         .marks(score)
                         .grade(computeGrade(score))
-                        .approvalStatus("PUBLISHED")
+                        .approvalStatus(academicTermService==null?"PUBLISHED":"DRAFT")
                         .enteredBy(actor.getUsername())
-                        .verifiedBy(actor.getUsername())
+                        .verifiedBy(academicTermService==null?actor.getUsername():null)
                         .build());
                 imported++;
             }
@@ -662,15 +723,28 @@ public class AcademicExamController {
         return new MarksUploadSummary(imported, skipped.size(), skipped);
     }
 
+    private void assertResultAuthority(User actor,Mark mark) {
+        if(actor.isSuspended()||!actor.isActive())throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        sodService.assertPeriodOpen(ErpModule.EXAMINATION,"CURRENT");
+        boolean assignedExaminer=actor.getRole()!=Role.ADMIN&&institutionService!=null&&mark.getStudent()!=null&&institutionService.managesExamDepartment(actor,mark.getStudent().getBranch());
+        if(!assignedExaminer&&!permissionService.hasPermission(actor,ErpModule.EXAMINATION,PermissionAction.APPROVE))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Exam approval permission required.");
+        if(assignedExaminer){if(academicTermService.require(mark.getSemester()).getState()!=AcademicTerm.State.RESULT_PROCESSING)throw new ResponseStatusException(HttpStatus.CONFLICT,"Result processing closed.");}
+        else assertManagedEnrollment(actor,mark.getStudent(),mark.getSemester(),mark.getCourseCode(),null,AcademicTerm.State.RESULT_PROCESSING);
+    }
+
     @PostMapping("/marks/{id}/verify")
     @PreAuthorize("isAuthenticated()")
-    @RequirePermission(module = ErpModule.EXAMINATION, action = PermissionAction.APPROVE)
     @Transactional
     public Mark verifyMarks(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
         User actor = getCurrentUser(userDetails);
         sodService.assertPeriodOpen(ErpModule.EXAMINATION, "CURRENT");
         Mark mark = markRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Mark record not found."));
+        if(academicTermService!=null){
+            assertResultAuthority(actor,mark);
+            if(!"DRAFT".equals(mark.getApprovalStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT,"Only draft marks can be verified.");
+            sodService.assertNotSelfApproval(mark.getEnteredBy(),actor.getUsername(),"marks verification");
+        }
         sodService.assertNotSelfOrDelegatedApproval(actor, mark.getEnteredBy(), ErpModule.EXAMINATION, "marks verification");
         mark.setApprovalStatus("VERIFIED");
         mark.setVerifiedBy(actor.getUsername());
@@ -685,11 +759,15 @@ public class AcademicExamController {
 
     @PostMapping("/marks/{id}/publish")
     @PreAuthorize("isAuthenticated()")
-    @RequirePermission(module = ErpModule.EXAMINATION, action = PermissionAction.APPROVE)
     @Transactional
     public Mark publishMarks(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
         Mark mark = markRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Mark record not found."));
+        if(academicTermService!=null){
+            var actor=getCurrentUser(userDetails);
+            assertResultAuthority(actor,mark);
+            if(!"VERIFIED".equals(mark.getApprovalStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT,"Verify marks before publishing.");
+        }
         mark.setApprovalStatus("PUBLISHED");
         Mark saved = markRepository.save(mark);
         if (mark.getStudent() != null) {
@@ -808,7 +886,7 @@ public class AcademicExamController {
         }
 
         List<CourseRegistration> activeRegs = registrations.stream()
-                .filter(r -> r.getStatus() == null || !"REJECTED".equalsIgnoreCase(r.getStatus().trim()))
+                .filter(r -> academicTermService==null ? r.getStatus()==null||!"REJECTED".equalsIgnoreCase(r.getStatus().trim()) : SemesterCourseRegistrationService.isSavedStatus(r.getStatus()))
                 .filter(r -> matchesCgpaSemesterFilter(r.getSemester(), academicYear, semester))
                 .toList();
 
@@ -832,6 +910,7 @@ public class AcademicExamController {
         }
 
         List<Mark> filteredMarks = markRepository.findByStudentId(student.getId()).stream()
+                .filter(m -> academicTermService==null || "PUBLISHED".equals(m.getApprovalStatus()))
                 .filter(m -> {
                     String rowSem = m.getSemester() != null && !m.getSemester().isBlank() ? m.getSemester() : "2026-27 ODD";
                     return matchesCgpaSemesterFilter(rowSem, academicYear, semester);
@@ -1032,6 +1111,7 @@ public class AcademicExamController {
             @RequestBody LmsSubmitRequest request,
             @AuthenticationPrincipal UserDetails userDetails
     ) {
+        if(academicTermService!=null)throw new ResponseStatusException(HttpStatus.GONE,"Use the scoped assignment workspace.");
         return submissionRepository.save(LmsSubmission.builder()
                 .assignmentId(request.assignmentId())
                 .studentUsername(userDetails.getUsername())
@@ -1049,6 +1129,7 @@ public class AcademicExamController {
             @RequestBody LmsGradeRequest request,
             @AuthenticationPrincipal UserDetails userDetails
     ) {
+        if(academicTermService!=null)throw new ResponseStatusException(HttpStatus.GONE,"Use the scoped assignment workflow.");
         LmsSubmission sub = submissionRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Submission not found."));
         sub.setScore(request.score());

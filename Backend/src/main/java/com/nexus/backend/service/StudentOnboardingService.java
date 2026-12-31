@@ -335,7 +335,7 @@ public class StudentOnboardingService {
 
         Map<Long, OnboardingStatusSummary> result = new HashMap<>();
         for (User student : userRepository.findByRole(Role.STUDENT)) {
-            List<StudentOnboardingToken> tokens = grouped.getOrDefault(student.getId(), List.of());
+            List<StudentOnboardingToken> tokens = new ArrayList<>(grouped.getOrDefault(student.getId(), List.of()));
             tokens.sort(Comparator.comparing(StudentOnboardingToken::getCreatedAt).reversed());
             StudentOnboardingToken active = tokens.stream().filter(t -> t.isUsableAt(now)).findFirst().orElse(null);
             boolean anyUsed = tokens.stream().anyMatch(t -> t.getUsedAt() != null);

@@ -30,6 +30,11 @@ public class Assignment {
     @Column(length = 64)
     private String semester;
 
+    @Column(name="course_code",length=32) private String courseCode;
+    @Column(name="section_code",length=16) private String sectionCode;
+    @Column(name="created_by",length=64) private String createdBy;
+    @Column(name="max_marks") private Double maxMarks;
+
     @ManyToOne
     @JoinColumn(name = "courseId")
     private Course course;

@@ -1,0 +1,20 @@
+.login-polish{isolation:isolate}
+.login-grid{background-image:linear-gradient(90deg,rgba(185,28,53,.16) 1px,transparent 1px),linear-gradient(rgba(185,28,53,.16) 1px,transparent 1px);background-size:42px 42px;mask-image:radial-gradient(ellipse at 25% 40%,black,transparent 72%)}
+.login-logo-panel{isolation:isolate}
+.login-orbit{position:absolute;inset:13%;border-radius:50%;border:1px solid #dc262641;box-shadow:0 0 0 20px #dc262608,0 0 0 44px #dc262608;animation:login-orbit-pulse 7s ease-in-out infinite;pointer-events:none}
+.login-orbit-ring{position:absolute;inset:7%;border-radius:50%;border:1px dashed rgba(220,38,38,.28);animation:login-orbit-spin 22s linear infinite;pointer-events:none}
+.login-float-orb{position:absolute;border-radius:9999px;pointer-events:none;filter:blur(0.5px);animation:login-float-drift 8s ease-in-out infinite}
+.login-wing-left{transform-origin:100% 50%;animation:login-wing-flutter-left 2.8s ease-in-out infinite}
+.login-wing-right{transform-origin:0% 50%;animation:login-wing-flutter-right 2.8s ease-in-out infinite}
+.login-card-polish{border:1px solid rgba(220,38,38,.14);box-shadow:0 30px 70px rgba(45,12,20,.08);transition:box-shadow .35s,transform .35s}
+.login-card-polish:focus-within{box-shadow:0 32px 80px rgba(185,28,53,.18)}
+.login-card-polish input:focus-visible{box-shadow:0 0 0 3px #dc262614}
+.login-btn-sheen{position:relative;overflow:hidden}
+.login-btn-sheen::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 25%,rgba(255,255,255,.26) 50%,transparent 75%);transform:translateX(-120%);transition:transform .7s ease}
+.login-btn-sheen:hover::after{transform:translateX(120%)}
+@keyframes login-orbit-pulse{0%,100%{transform:scale(.95);opacity:.6}50%{transform:scale(1.07);opacity:1}}
+@keyframes login-orbit-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes login-float-drift{0%,100%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(8px,-16px,0) scale(1.06)}}
+@keyframes login-wing-flutter-left{0%,100%{transform:scaleX(1) rotate(0deg)}50%{transform:scaleX(.55) rotate(-10deg)}}
+@keyframes login-wing-flutter-right{0%,100%{transform:scaleX(1) rotate(0deg)}50%{transform:scaleX(.55) rotate(10deg)}}
+@media(prefers-reduced-motion:reduce){.login-polish *, .login-polish *::before,.login-polish *::after{animation:none!important;transition:none!important}}

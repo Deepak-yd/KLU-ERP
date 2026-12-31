@@ -4,11 +4,11 @@ import Card from '../ui/Card.jsx';
 import { apiFetch } from '../../utils/api.js';
 
 const formatCurrency = (val) => `INR ${Number(val || 0).toLocaleString('en-IN')}`;
-const SEMESTERS = ['2026-27 ODD', '2026-27 EVEN', '2027-28 ODD', '2027-28 EVEN'];
+const SEMESTERS = [];
 
 const StudentFeeView = ({ dossier, verificationMode = false }) => {
   const [accessOverview, setAccessOverview] = useState(null);
-  const [selectedSemester, setSelectedSemester] = useState(SEMESTERS[0]);
+  const [selectedSemester, setSelectedSemester] = useState('');
   const [remarks, setRemarks] = useState('');
   const [busyKey, setBusyKey] = useState('');
   const [notice, setNotice] = useState('');
@@ -22,6 +22,7 @@ const StudentFeeView = ({ dossier, verificationMode = false }) => {
     try {
       const data = await apiFetch(`/api/academic/registrations/access/${studentId}`);
       setAccessOverview(data);
+      setSelectedSemester(old=>data.semesters?.some(s=>s.semester===old)?old:data.semesters?.[0]?.semester||'');
     } catch (err) {
       setError(err.message || 'Unable to check course registration clearance.');
     }
@@ -94,6 +95,14 @@ const StudentFeeView = ({ dossier, verificationMode = false }) => {
     } finally {
       setBusyKey('');
     }
+  };
+
+  const review = async (semester,approve) => {
+    if(!approve&&!remarks.trim()){setError('Enter a reason for returning registration.');return;}
+    setBusyKey('review');setError('');setNotice('');
+    try{const updated=await apiFetch('/api/academic/registrations/access/review',{method:'POST',body:JSON.stringify({studentIdentifier:String(s.id),semester,approve,reason:remarks.trim()})});
+      setAccessOverview(updated);setNotice(approve?'Registration approved; timetable and enrollment synchronized.':'Registration returned for correction.');
+    }catch(e){setError(e.message)}finally{setBusyKey('')}
   };
 
   const handleDeregister = async (semester, registrationId = null, label = 'all semester courses') => {
@@ -185,7 +194,7 @@ const StudentFeeView = ({ dossier, verificationMode = false }) => {
                 onChange={(e) => setSelectedSemester(e.target.value)}
                 className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-xs font-bold text-white outline-none focus:border-red-500"
               >
-                {SEMESTERS.map((sem) => (
+                {(accessOverview?.semesters||[]).map(s=>s.semester).map((sem) => (
                   <option key={sem} value={sem} className="bg-[#101015]">
                     {sem}
                   </option>
@@ -209,7 +218,7 @@ const StudentFeeView = ({ dossier, verificationMode = false }) => {
             <div className="md:col-span-3 flex gap-2">
               <button
                 type="button"
-                disabled={!feesCleared || busyKey === `grant:${selectedSemester}`}
+                disabled={!selectedSemester || !feesCleared || busyKey === `grant:${selectedSemester}`}
                 onClick={() => handleGrantAccess(selectedSemester)}
                 className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-2.5 text-[10px] font-black uppercase tracking-wider text-white disabled:opacity-40 disabled:cursor-not-allowed"
               >
@@ -222,6 +231,7 @@ const StudentFeeView = ({ dossier, verificationMode = false }) => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {(accessOverview?.semesters || SEMESTERS.map((sem) => ({ semester: sem, accessGranted: false, registrationSaved: false }))).map((item) => {
               const semCount = item.registeredCourseCount || 0;
+              const pending = allRegs.some(r=>r.semester===item.semester&&r.status==='SUBMITTED');
               return (
                 <div
                   key={item.semester}
@@ -231,7 +241,7 @@ const StudentFeeView = ({ dossier, verificationMode = false }) => {
                     <div>
                       <p className="font-black text-white">{item.semester}</p>
                       <p className="text-[11px] text-slate-400">
-                        {item.registrationSaved
+                        {pending ? 'Submitted — awaiting approval' : item.registrationSaved
                           ? `Saved in ERP (${semCount} course${semCount === 1 ? '' : 's'})`
                           : item.accessGranted
                             ? `Open for registration (${item.grantedBy || 'Faculty'})`
@@ -247,12 +257,13 @@ const StudentFeeView = ({ dossier, verificationMode = false }) => {
                             : 'bg-slate-500/15 text-slate-400 border border-white/10'
                       }`}
                     >
-                      {item.registrationSaved ? 'SAVED IN ERP' : item.accessGranted ? 'OPEN' : 'LOCKED'}
+                      {pending ? 'PENDING REVIEW' : item.registrationSaved ? 'SAVED IN ERP' : item.accessGranted ? 'OPEN' : 'LOCKED'}
                     </span>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 pt-1">
-                    {item.registrationSaved || semCount > 0 ? (
+                    {pending && <><button disabled={busyKey==='review'||!feesCleared} className="rounded-lg bg-emerald-700 px-3 py-2" onClick={()=>review(item.semester,true)}>Approve registration</button><button disabled={busyKey==='review'} className="rounded-lg bg-amber-700 px-3 py-2" onClick={()=>review(item.semester,false)}>Return for correction</button></>}
+                    {!pending && (item.registrationSaved || semCount > 0) ? (
                       <button
                         type="button"
                         disabled={busyKey === `dereg-all:${item.semester}`}

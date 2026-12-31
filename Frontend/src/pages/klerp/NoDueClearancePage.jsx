@@ -106,7 +106,7 @@ const NoDueClearancePage = () => {
 
       {error && <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</div>}
 
-      <div className="liquid-glass-card p-5 overflow-x-auto space-y-3">
+      {rbac?.role==='STUDENT' && <div className="liquid-glass-card p-5 overflow-x-auto space-y-3">
         <div className="flex items-center gap-2 text-sm font-bold text-white">
           <AlertCircle className="w-4 h-4 text-red-500" />
           <span>Consolidated Due List</span>
@@ -137,7 +137,7 @@ const NoDueClearancePage = () => {
             </tr>
           </tbody>
         </table>
-      </div>
+      </div>}
 
       {loading ? (
         <div className="flex gap-3"><span className="liquid-shimmer" /><span className="liquid-shimmer" /></div>

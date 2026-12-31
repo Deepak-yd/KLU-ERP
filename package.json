@@ -1,0 +1,1 @@
+{"name":"klu-erp-workspace","private":true,"type":"module","scripts":{"dev":"node scripts/preview-stack.mjs"}}

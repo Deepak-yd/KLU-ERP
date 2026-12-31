@@ -15,8 +15,7 @@ import org.springframework.stereotype.Component;
  * Ensures at least one Admin account exists on an empty database so an
  * administrator can log in and manage Admin, Student, Faculty, and Warden users.
  */
-@Component
-@Order(2)
+// Legacy bootstrap disabled; AdminBootstrapRunner requires an explicit password.
 public class AdminBootstrapInitializer implements CommandLineRunner {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AdminBootstrapInitializer.class);

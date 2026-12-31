@@ -20,6 +20,7 @@ import ProfileKlerpExtrasSection from '../components/profile/ProfileKlerpExtrasS
 import ProfileExtendedEditModal from '../components/profile/ProfileExtendedEditModal.jsx';
 import { useRbac } from '../context/RbacContext.jsx';
 import { apiFetch } from '../utils/api.js';
+import {profileTabsForRole} from '../utils/routeAccess.js';
 import { resolveModuleDestination } from '../utils/moduleRoutes.js';
 
 const VALID_TABS = new Set([
@@ -58,9 +59,8 @@ const Profile = () => {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
   const tabParam = (searchParams.get('tab') || '').toLowerCase();
-  const activeTab = VALID_TABS.has(tabParam)
-    ? tabParam
-    : (tabParam === 'overview' ? 'personal' : 'date');
+  const profileTabs=profileTabsForRole(profile?.role||rbac?.role);
+  const activeTab=profileTabs.includes(tabParam)?tabParam:'personal';
 
   const selectTab = (nextTab) => {
     const next = new URLSearchParams(searchParams);
@@ -108,8 +108,8 @@ const Profile = () => {
   }, [loadProfile]);
 
   useEffect(() => {
-    loadDateFunctions(selectedDate);
-  }, [loadDateFunctions, selectedDate]);
+    if(['STUDENT','FACULTY'].includes(rbac?.role))loadDateFunctions(selectedDate);
+  }, [loadDateFunctions, selectedDate,rbac?.role]);
 
   const handleChangeDate = (nextDate) => {
     const val = nextDate || getTodayIso();
@@ -212,6 +212,7 @@ const Profile = () => {
           <ProfileMetricsGrid profile={profile} moduleCount={moduleCount} />
 
           <ProfileOverviewTabs
+            allowedTabs={profileTabs}
             activeTab={activeTab}
             onChangeTab={selectTab}
             disciplineCount={disciplineCount}

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, LayoutGrid } from 'lucide-react';
+import {routeAllowed} from '../../utils/routeAccess.js';
 import Card from '../ui/Card.jsx';
 import { MODULE_METADATA, resolveModuleDestination } from '../../utils/moduleRoutes.js';
 
@@ -8,7 +9,7 @@ const DashboardQuickActions = ({ rbac }) => {
   const role = rbac?.role;
   const permissions = rbac?.permissions || {};
   const allowedModules = (rbac?.allowedModules || []).filter(
-    (m) => m !== 'ANALYTICS' && !(role === 'STUDENT' && m === 'STUDENT_RECORDS')
+    (m) => m !== 'ANALYTICS' && !(role === 'STUDENT' && m === 'STUDENT_RECORDS') && routeAllowed(resolveModuleDestination(m,{role,permissions}).path,rbac)
   );
 
   return (

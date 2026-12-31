@@ -31,6 +31,8 @@ import java.util.stream.Collectors;
 @CrossOrigin(origins = "*")
 public class RbacController {
 
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.nexus.backend.institution.InstitutionService institutionService;
     private final UserRepository userRepository;
     private final PermissionMatrixService permissionMatrixService;
     private final DutyTagAssignmentRepository dutyTagRepository;
@@ -109,7 +111,8 @@ public class RbacController {
                 tags,
                 allowedModules,
                 lockedPeriods,
-                serialized
+                serialized,
+                institutionService==null?List.of():institutionService.effective(user).stream().map(a->a.getResponsibility().name()).distinct().toList()
         );
     }
 
@@ -247,7 +250,8 @@ public class RbacController {
             List<DutyTagSummary> dutyTags,
             List<String> allowedModules,
             List<LockedPeriodSummary> lockedPeriods,
-            Map<String, ModulePermission> permissions
+            Map<String, ModulePermission> permissions,
+            List<String> scopedResponsibilities
     ) {}
 
     public record LockedPeriodSummary(String module, String periodKey, String lockedBy) {}

@@ -121,6 +121,7 @@ public class AdmissionRegistrationService {
                     StudentOnboardingService.OnboardingStatusSummary st = app.getEnrolledStudentId() == null
                             ? null
                             : statusByUsername.get(app.getEnrolledStudentId().toUpperCase(Locale.ROOT));
+                    PaymentTransaction capturedTx = app.getRazorpayOrderId()==null?null:paymentTransactionRepository.findByRazorpayOrderId(app.getRazorpayOrderId()).filter(t->"CAPTURED".equals(t.getStatus())&&t.getAmountPaise()==REGISTRATION_FEE_PAISE).orElse(null);
                     return new AdmissionApplicationView(
                             app.getId(),
                             app.getApplicantName(),
@@ -133,12 +134,14 @@ public class AdmissionRegistrationService {
                             app.getTwelfthMarks(),
                             app.getEntranceScore(),
                             app.getRegistrationFeeAmount(),
-                            app.getPaymentStatus(),
+                            capturedTx==null?app.getPaymentStatus():"PAID",
                             app.getRazorpayOrderId(),
-                            app.getRazorpayPaymentId(),
-                            app.getReceiptNo(),
+                            capturedTx==null?app.getRazorpayPaymentId():capturedTx.getRazorpayPaymentId(),
+                            capturedTx==null?app.getReceiptNo():capturedTx.getReceiptNo(),
                             app.getStatus(),
                             app.getRegisteredBy(),
+                            app.getVerifiedBy(),
+                            app.getMeritRank(),
                             app.getEnrolledStudentId(),
                             app.isOnboardingCompleted() || (st != null && st.onboardingCompleted()),
                             st != null && st.hasActiveCode(),
@@ -150,7 +153,7 @@ public class AdmissionRegistrationService {
     }
 
     @Transactional
-    public InitiateRegistrationResponse initiateRegistration(RegisterStudentRequest request, String actorUsername) {
+    public AdmissionApplication submitApplication(RegisterStudentRequest request, String actorUsername) {
         if (request == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Student registration details are required.");
         }
@@ -176,6 +179,9 @@ public class AdmissionRegistrationService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "An ERP account already uses this personal email address.");
         }
+        if (applicationRepository.existsByEmailIgnoreCaseAndStatusIn(email,List.of("APPLIED","DOCS_VERIFIED","MERIT_APPROVED","PAYMENT_PENDING","ENROLLED"))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"An active application already uses this email.");
+        }
         if (department == null || !idService.isSupportedDepartment(department)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select one of the supported departments.");
         }
@@ -199,13 +205,56 @@ public class AdmissionRegistrationService {
                 .entranceScore(request.entranceScore())
                 .quotaCategory(admissionType)
                 .registrationFeeAmount(REGISTRATION_FEE_INR)
-                .paymentStatus("PENDING")
-                .status("PAYMENT_PENDING")
+                .paymentStatus("NOT_INVOICED")
+                .status("APPLIED")
                 .registeredBy(actorUsername)
                 .onboardingCompleted(false)
                 .createdAt(now)
                 .build());
 
+        auditService.record(actorUsername, "ADMISSION", ErpModule.ADMISSION,"AdmissionApplication",String.valueOf(app.getId()),"SUBMIT_APPLICATION","INFO","Applicant submitted for manual review",null,"APPLIED");
+        return app;
+    }
+
+    private AdmissionApplication lockApplication(Long id){
+        return applicationRepository.lockById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Admission application not found."));
+    }
+
+    @Transactional
+    public AdmissionApplication verifyApplication(Long id, String actor, ReviewRequest review){
+        AdmissionApplication app=lockApplication(id);
+        if(!"APPLIED".equals(app.getStatus()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Only submitted applications can be verified.");
+        if(review==null||!review.identityReviewed()||!review.academicsReviewed()||!review.eligibilityReviewed()||review.note()==null||review.note().trim().length()<8)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Record identity, academic and eligibility review and an evidence note.");
+        if(app.getPhone()==null||app.getTenthMarks()==null||app.getTwelfthMarks()==null||app.getAdmissionType()==null)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Incomplete application; complete applicant details first.");
+        app.setStatus("DOCS_VERIFIED");
+        app.setVerifiedBy(actor);
+        auditService.record(actor,"ADMISSION",ErpModule.ADMISSION,"AdmissionApplication",String.valueOf(id),"VERIFY_DOCUMENTS","INFO",review.note(),"APPLIED","DOCS_VERIFIED");
+        return applicationRepository.save(app);
+    }
+
+    @Transactional
+    public AdmissionApplication approveMerit(Long id,int rank,String actor){
+        AdmissionApplication app=lockApplication(id);
+        if(!"DOCS_VERIFIED".equals(app.getStatus()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Document and eligibility review is required before approval.");
+        if(rank<1)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Merit rank must be positive.");
+        if(actor.equalsIgnoreCase(app.getVerifiedBy()))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"A different authorized officer must approve the verified application.");
+        app.setMeritRank(rank);
+        app.setStatus("MERIT_APPROVED");
+        auditService.record(actor,"ADMISSION",ErpModule.ADMISSION,"AdmissionApplication",String.valueOf(id),"APPROVE_ADMISSION","INFO","Merit rank "+rank,"DOCS_VERIFIED","MERIT_APPROVED");
+        return applicationRepository.save(app);
+    }
+
+    @Transactional
+    public InitiateRegistrationResponse beginPayment(Long id,String actorUsername){
+        AdmissionApplication app=lockApplication(id);
+        if("PAYMENT_PENDING".equals(app.getStatus())&&app.getRazorpayOrderId()!=null){
+            return new InitiateRegistrationResponse(app,razorpayService.describeOrder(app.getRazorpayOrderId(),app.getApplicantName(),app.getEmail()));
+        }
+        if(!"MERIT_APPROVED".equals(app.getStatus()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Merit approval is required before issuing an admission fee.");
+        LocalDateTime now=LocalDateTime.now();
+        String name=app.getApplicantName(),email=app.getEmail();
         FeeLedger registrationDemand = feeLedgerRepository.save(FeeLedger.builder()
                 .studentId("ADM-APP-" + app.getId())
                 .feeHead("ADMISSION REGISTRATION FEE")
@@ -223,6 +272,8 @@ public class AdmissionRegistrationService {
                 email
         );
 
+        app.setStatus("PAYMENT_PENDING");
+        app.setPaymentStatus("PENDING");
         app.setRazorpayOrderId(order.orderId());
         app.setReceiptNo(order.receiptNo());
         AdmissionApplication saved = applicationRepository.save(app);
@@ -232,8 +283,7 @@ public class AdmissionRegistrationService {
 
     @Transactional
     public FinalizeRegistrationResponse finalizeRegistration(Long applicationId, String actorUsername) {
-        AdmissionApplication app = applicationRepository.findById(applicationId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Admission application not found."));
+        AdmissionApplication app = lockApplication(applicationId);
 
         // Idempotent guard if already finalized
         if ("ENROLLED".equalsIgnoreCase(app.getStatus()) && app.getEnrolledStudentId() != null) {
@@ -257,6 +307,9 @@ public class AdmissionRegistrationService {
             );
         }
 
+        if (!"PAYMENT_PENDING".equals(app.getStatus()) || app.getMeritRank()==null || app.getVerifiedBy()==null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Application review and approval must precede enrollment.");
+        }
         if (app.getRazorpayOrderId() == null || app.getRazorpayOrderId().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No Razorpay order found for this admission.");
         }
@@ -264,7 +317,7 @@ public class AdmissionRegistrationService {
         PaymentTransaction tx = paymentTransactionRepository.findByRazorpayOrderId(app.getRazorpayOrderId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Razorpay order has not been paid yet."));
 
-        if (!"CAPTURED".equalsIgnoreCase(tx.getStatus()) || tx.getAmountPaise() < REGISTRATION_FEE_PAISE) {
+        if (!"CAPTURED".equalsIgnoreCase(tx.getStatus()) || tx.getAmountPaise() != REGISTRATION_FEE_PAISE || !("ADM-APP-"+app.getId()).equals(tx.getStudentUsername()) || !"INR".equals(tx.getCurrency())) {
             throw new ResponseStatusException(HttpStatus.PAYMENT_REQUIRED,
                     "INR 15,000 Razorpay registration payment must be captured before generating a University Register ID.");
         }
@@ -325,7 +378,6 @@ public class AdmissionRegistrationService {
         app.setEnrolledStudentId(universityId);
         app.setRazorpayPaymentId(tx.getRazorpayPaymentId());
         app.setReceiptNo(tx.getReceiptNo());
-        app.setVerifiedBy(actorUsername);
         app.setOnboardingCompleted(false);
         applicationRepository.save(app);
 
@@ -443,6 +495,8 @@ public class AdmissionRegistrationService {
         return value == null || value.isBlank() ? null : value.trim();
     }
 
+    public record ReviewRequest(boolean identityReviewed,boolean academicsReviewed,boolean eligibilityReviewed,String note) {}
+
     public record DepartmentCodeDto(String department, String code) {}
 
     public record AdmissionMetadataResponse(
@@ -507,6 +561,8 @@ public class AdmissionRegistrationService {
             String receiptNo,
             String status,
             String registeredBy,
+            String verifiedBy,
+            Integer meritRank,
             String enrolledStudentId,
             boolean onboardingCompleted,
             boolean hasActiveVerificationCode,

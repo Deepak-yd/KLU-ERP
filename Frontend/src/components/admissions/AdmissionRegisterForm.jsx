@@ -33,10 +33,10 @@ const AdmissionRegisterForm = ({
         <div>
           <h2 className="flex items-center gap-2 text-sm font-black uppercase tracking-widest text-white">
             <UserPlus size={16} className="text-red-500" aria-hidden="true" />
-            Register New Student
+            New Admission Application
           </h2>
           <p className="mt-1 text-xs text-slate-400">
-            Collect applicant details &amp; INR {Number(registrationFeeInr).toLocaleString('en-IN')}/- registration payment via Razorpay to generate University Register ID.
+            Enter the application details. Verification and approval are required before the registration fee and student ID can be issued.
           </p>
         </div>
         <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2 text-right">
@@ -181,10 +181,10 @@ const AdmissionRegisterForm = ({
             </div>
             <div>
               <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-                Mandatory Admission Registration Fee
+                Fee (payable after approval)
               </p>
               <p className="text-sm font-black text-white">
-                INR {Number(registrationFeeInr).toLocaleString('en-IN')}.00 (Razorpay Checkout)
+                INR {Number(registrationFeeInr).toLocaleString('en-IN')}.00
               </p>
             </div>
           </div>
@@ -197,8 +197,8 @@ const AdmissionRegisterForm = ({
             <CreditCard size={15} aria-hidden="true" />
             <span>
               {submitting
-                ? 'Creating Razorpay Order...'
-                : `Pay INR ${Number(registrationFeeInr).toLocaleString('en-IN')} & Generate ID`}
+                ? 'Submitting application...'
+                : 'Submit Application'}
             </span>
           </button>
         </div>

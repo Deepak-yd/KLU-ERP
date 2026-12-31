@@ -50,10 +50,11 @@ const FeePaymentsPage = () => {
   const [preparingOrder, setPreparingOrder] = useState(false);
   const [checkoutOrders, setCheckoutOrders] = useState([]);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [configuredTerms,setConfiguredTerms]=useState([]);
   const [demandForm, setDemandForm] = useState({
     studentId: '',
     feeHead: activeHead || 'SEMESTER TUITION FEE',
-    semester: '2026-27 ODD',
+    semester: '',
     amount: '',
   });
   const [waiverForm, setWaiverForm] = useState({ ledgerId: '', waiverAmount: '', reason: '' });
@@ -61,6 +62,13 @@ const FeePaymentsPage = () => {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
+  useEffect(()=>{
+    apiFetch('/api/academic/terms').then(rows=>{
+      const terms=Array.isArray(rows)?rows.filter(t=>t.state!=='ARCHIVED'&&t.state!=='DRAFT'):[];
+      setConfiguredTerms(terms);
+      setDemandForm(old=>({...old,semester:terms.some(t=>t.code===old.semester)?old.semester:terms[0]?.code||''}));
+    }).catch(()=>setConfiguredTerms([]));
+  },[]);
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -365,7 +373,7 @@ const FeePaymentsPage = () => {
       )}
 
       <div className="flex flex-wrap gap-2">
-        {TABS.filter((tab) => !(tab.id === 'quickpay' && (!isStudent || !canPay))).map((tab) => {
+        {TABS.filter(tab=>role && (isStudent?tab.id!=='quickpay'||canPay:tab.id!=='structure'&&tab.id!=='quickpay')).map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
           return (
@@ -397,14 +405,12 @@ const FeePaymentsPage = () => {
                 <form onSubmit={handleCreateDemand} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                   <input type="text" required placeholder="Student ID (e.g. 26000010001)" value={demandForm.studentId} onChange={(e) => setDemandForm({ ...demandForm, studentId: e.target.value })} className="rounded-xl border border-white/15 bg-black/50 px-3.5 py-2.5 text-xs text-white" />
                   <input type="text" required placeholder="Fee Head" value={demandForm.feeHead} onChange={(e) => setDemandForm({ ...demandForm, feeHead: e.target.value })} className="rounded-xl border border-white/15 bg-black/50 px-3.5 py-2.5 text-xs text-white" />
-                  <select value={demandForm.semester} onChange={(e) => setDemandForm({ ...demandForm, semester: e.target.value })} className="rounded-xl border border-white/15 bg-black/50 px-3.5 py-2.5 text-xs text-white">
-                    <option value="2026-27 ODD">2026-27 ODD</option>
-                    <option value="2026-27 EVEN">2026-27 EVEN</option>
-                    <option value="2027-28 ODD">2027-28 ODD</option>
-                    <option value="2027-28 EVEN">2027-28 EVEN</option>
+                  <select aria-label="Fee demand academic term" required value={demandForm.semester} onChange={(e) => setDemandForm({ ...demandForm, semester: e.target.value })} className="rounded-xl border border-white/15 bg-black/50 px-3.5 py-2.5 text-xs text-white">
+                    <option value="">Select configured term</option>
+                    {configuredTerms.map(t=><option key={t.code} value={t.code}>{t.code}</option>)}
                   </select>
                   <input type="number" required min="1" placeholder="Amount (INR)" value={demandForm.amount} onChange={(e) => setDemandForm({ ...demandForm, amount: e.target.value })} className="rounded-xl border border-white/15 bg-black/50 px-3.5 py-2.5 text-xs text-white" />
-                  <button type="submit" className="rounded-xl bg-red-600 hover:bg-red-700 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white">
+                  <button type="submit" disabled={!demandForm.semester} className="rounded-xl bg-red-600 hover:bg-red-700 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white disabled:opacity-40">
                     Raise Demand
                   </button>
                 </form>

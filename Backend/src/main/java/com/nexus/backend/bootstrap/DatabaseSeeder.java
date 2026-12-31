@@ -40,8 +40,7 @@ public class DatabaseSeeder implements CommandLineRunner {
     @Transactional
     public void run(String... args) {
         accessPackageService.ensureDefaultPackages();
-        String encoded = passwordEncoder.encode("123");
-        seedIfMissing("admin", "System Administrator", "admin@klu.edu.in", Role.ADMIN, "ADMIN", encoded);
+        // Admin account creation is handled only by the explicit admin-bootstrap profile.
         LOGGER.info("Opt-in seeder verified default access packages for the 4 roles (ADMIN, STUDENT, FACULTY, WARDEN).");
     }
 

@@ -108,7 +108,8 @@ public class CourseRegistrationController {
     }
 
     @GetMapping("/offerings")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasAnyRole('ADMIN','FACULTY')")
+    @RequirePermission(module = ErpModule.CURRICULUM, action = PermissionAction.VIEW)
     public List<SemesterCourseRegistrationService.OfferingView> listOfferings(
             @RequestParam(required = false) String semester,
             @RequestParam(required = false) String mode
@@ -127,7 +128,8 @@ public class CourseRegistrationController {
     }
 
     @PostMapping("/sections/assign")
-    @PreAuthorize("hasAnyRole('ADMIN', 'FACULTY')")
+    @PreAuthorize("hasAnyRole('ADMIN','FACULTY')")
+    @RequirePermission(module = ErpModule.CURRICULUM, action = PermissionAction.EDIT)
     public CourseSection assignSectionFaculty(
             @RequestBody SemesterCourseRegistrationService.AssignSectionRequest request,
             @AuthenticationPrincipal UserDetails userDetails
@@ -136,7 +138,7 @@ public class CourseRegistrationController {
     }
 
     @PostMapping("/offerings")
-    @PreAuthorize("hasAnyRole('ADMIN', 'FACULTY')")
+    @PreAuthorize("hasAnyRole('ADMIN','FACULTY')")
     @RequirePermission(module = ErpModule.CURRICULUM, action = PermissionAction.CREATE)
     public SemesterCourseOffering createOffering(
             @RequestBody SemesterCourseRegistrationService.CreateOfferingRequest request,
@@ -146,16 +148,18 @@ public class CourseRegistrationController {
     }
 
     @GetMapping("/access/{studentIdentifier}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'FACULTY', 'WARDEN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'FACULTY')")
     @RequirePermission(module = ErpModule.STUDENT_RECORDS, action = PermissionAction.VIEW)
     public SemesterCourseRegistrationService.StudentAccessOverview getStudentAccess(
-            @PathVariable String studentIdentifier
+            @PathVariable String studentIdentifier,
+            @AuthenticationPrincipal UserDetails userDetails
     ) {
-        return registrationService.getAccessOverview(studentIdentifier);
+        return registrationService.getScopedAccessOverview(studentIdentifier,getCurrentUser(userDetails));
     }
 
     @PostMapping("/access/grant")
     @PreAuthorize("hasAnyRole('ADMIN', 'FACULTY')")
+    @RequirePermission(module = ErpModule.CURRICULUM, action = PermissionAction.EDIT)
     public SemesterCourseRegistrationService.StudentAccessOverview grantAccess(
             @RequestBody AccessDecisionRequest request,
             @AuthenticationPrincipal UserDetails userDetails
@@ -171,6 +175,7 @@ public class CourseRegistrationController {
 
     @PostMapping("/access/revoke")
     @PreAuthorize("hasAnyRole('ADMIN', 'FACULTY')")
+    @RequirePermission(module = ErpModule.CURRICULUM, action = PermissionAction.EDIT)
     public SemesterCourseRegistrationService.StudentAccessOverview revokeAccess(
             @RequestBody AccessDecisionRequest request,
             @AuthenticationPrincipal UserDetails userDetails
@@ -186,6 +191,7 @@ public class CourseRegistrationController {
 
     @PostMapping("/access/deregister")
     @PreAuthorize("hasAnyRole('ADMIN', 'FACULTY')")
+    @RequirePermission(module = ErpModule.CURRICULUM, action = PermissionAction.EDIT)
     public SemesterCourseRegistrationService.StudentAccessOverview deregisterCourses(
             @RequestBody DeregisterRequest request,
             @AuthenticationPrincipal UserDetails userDetails
@@ -199,6 +205,15 @@ public class CourseRegistrationController {
                 actor
         );
     }
+
+    @PostMapping("/access/review")
+    @PreAuthorize("hasAnyRole('ADMIN','FACULTY')")
+    @RequirePermission(module=ErpModule.CURRICULUM,action=PermissionAction.EDIT)
+    public SemesterCourseRegistrationService.StudentAccessOverview review(
+        @RequestBody ReviewRequest request,@AuthenticationPrincipal UserDetails details) {
+        return registrationService.reviewRegistration(request.studentIdentifier(),request.semester(),request.approve(),request.reason(),getCurrentUser(details));
+    }
+    public record ReviewRequest(String studentIdentifier,String semester,boolean approve,String reason) {}
 
     private User getCurrentUser(UserDetails userDetails) {
         return userRepository.findByUsername(userDetails.getUsername())

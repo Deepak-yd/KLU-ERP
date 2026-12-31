@@ -42,3 +42,11 @@ Backend/.vscode/*
 # OS files
 .DS_Store
 Thumbs.db
+
+# Local preview database and generated artifacts
+Backend/local-preview/
+Backend/uploads/
+local-preview/
+demo-data/*.mv.db
+demo-data/*.trace.db
+scripts/__pycache__/

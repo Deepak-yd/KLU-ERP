@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link,useSearchParams } from 'react-router-dom';
 import { Check, CheckCircle2, Copy, GraduationCap, KeyRound, Link2, RefreshCw, UserPlus, Wallet } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
 import { useRbac } from '../../context/RbacContext';
@@ -7,6 +7,7 @@ import PageHeader from '../../components/ui/PageHeader.jsx';
 import SummaryStatCard from '../../components/ui/SummaryStatCard.jsx';
 import AdmissionRegisterForm from '../../components/admissions/AdmissionRegisterForm.jsx';
 import AdmissionCredentialsCard from '../../components/admissions/AdmissionCredentialsCard.jsx';
+import AdmissionReviewTable from '../../components/admissions/AdmissionReviewTable.jsx';
 import AdmissionApplicationsTable from '../../components/admissions/AdmissionApplicationsTable.jsx';
 import RazorpayCheckoutModal from '../../components/finance/RazorpayCheckoutModal.jsx';
 
@@ -24,6 +25,8 @@ const initialForm = (defaultDept = 'Computer Science') => ({
 
 const AdmissionsPage = () => {
   const { rbac, can, suspended } = useRbac();
+  const [params,setParams]=useSearchParams();
+  const tab=params.get('tab')||'dashboard';
   const [metadata, setMetadata] = useState(null);
   const [applications, setApplications] = useState([]);
   const [form, setForm] = useState(() => initialForm());
@@ -37,8 +40,9 @@ const AdmissionsPage = () => {
   const [error, setError] = useState('');
 
   const role = rbac?.role;
-  const canCreate = !suspended && (can({ module: 'ADMISSION', action: 'CREATE' }) || role === 'ADMIN' || role === 'ADMISSION');
-  const canEdit = !suspended && (can({ module: 'ADMISSION', action: 'EDIT' }) || role === 'ADMIN' || role === 'ADMISSION');
+  const canCreate = !suspended && can({ module: 'ADMISSION', action: 'CREATE' });
+  const canEdit = !suspended && can({ module: 'ADMISSION', action: 'EDIT' });
+  const canApprove = !suspended && can({module:'ADMISSION',action:'APPROVE'});
 
   const loadData = useCallback(async () => {
     setError('');
@@ -96,11 +100,9 @@ const AdmissionsPage = () => {
           entranceScore: form.entranceScore === '' ? null : Number(form.entranceScore),
         }),
       });
-      setCheckoutState({
-        open: true,
-        applicationId: resp.application.id,
-        orders: [resp.order],
-      });
+      setNotice('Application #'+resp.id+' submitted for review.');
+      setForm(initialForm(metadata?.departments?.[0]?.department));
+      setParams({tab:'applications'});
       await loadData();
     } catch (err) {
       setError(err.message || 'Unable to initiate admission registration.');
@@ -109,53 +111,40 @@ const AdmissionsPage = () => {
     }
   };
 
-  const handleCheckoutCompleted = async () => {
-    const appId = checkoutState.applicationId;
-    if (!appId) return;
-    try {
-      const finalized = await apiFetch(`/api/admissions/${appId}/finalize`, { method: 'POST' });
-      setIssuedCredentials(finalized);
-      setNotice(
-        `Assigned University Register ID ${finalized.universityId} after ₹15,000 Razorpay capture.`
-      );
-      setForm(initialForm(metadata?.departments?.[0]?.department || 'Computer Science'));
-      await loadData();
-    } catch (err) {
-      setError(err.message || 'Payment captured, but finalizing University Register ID failed.');
-    }
+  const handleCheckoutCompleted=async()=>{
+    setCheckoutState({open:false,applicationId:null,orders:[]});
+    setNotice('Registration payment captured. Confirm enrollment in the Enrollment workspace.');
+    setParams({tab:'enrollment'});
+    await loadData();
   };
-
-  const handleResumePayment = async (app) => {
-    setError('');
-    setNotice('');
-    setBusyAppId(app.id);
-    try {
-      // First attempt idempotent finalize in case Razorpay already captured earlier
-      const finalized = await apiFetch(`/api/admissions/${app.id}/finalize`, { method: 'POST' });
-      setIssuedCredentials(finalized);
-      setNotice(`University Register ID ${finalized.universityId} issued.`);
+  const handleResumePayment=async(app)=>{
+    setError('');setBusyAppId(app.id);
+    try{
+      const resp=await apiFetch('/api/admissions/'+app.id+'/payment',{method:'POST'});
+      setCheckoutState({open:true,applicationId:app.id,orders:[resp.order]});
       await loadData();
-    } catch {
-      // Order is not captured yet — open Razorpay modal using stored orderId via ledger lookup or re-open
-      setCheckoutState({
-        open: true,
-        applicationId: app.id,
-        orders: [
-          {
-            orderId: app.razorpayOrderId,
-            amountPaise: Math.round((app.registrationFeeAmount || 15000) * 100),
-            currency: 'INR',
-            receiptNo: app.receiptNo || `RCP-APP-${app.id}`,
-            feeHead: 'ADMISSION REGISTRATION FEE',
-            prefillName: app.applicantName,
-            prefillEmail: app.email,
-            devStubMode: true,
-          },
-        ],
-      });
-    } finally {
-      setBusyAppId(null);
-    }
+    }catch(err){setError(err.message||'Unable to prepare payment.')}
+    finally{setBusyAppId(null)}
+  };
+  const handleFinalize=async(app)=>{
+    setError('');setBusyAppId(app.id);
+    try{
+      const result=await apiFetch('/api/admissions/'+app.id+'/finalize',{method:'POST'});
+      setIssuedCredentials(result);
+      setNotice('University Register ID '+result.universityId+' issued.');
+      await loadData();
+    }catch(err){setError(err.message||'Unable to confirm enrollment.')}
+    finally{setBusyAppId(null)}
+  };
+  const handleVerify=async(app,review)=>{
+    setError('');setBusyAppId(app.id);
+    try{await apiFetch('/api/admissions/'+app.id+'/verify',{method:'POST',body:JSON.stringify(review)});setNotice('Application verified; independent approval required.');await loadData();}
+    catch(err){setError(err.message||'Verification failed.')}finally{setBusyAppId(null)}
+  };
+  const handleApprove=async(app,rank)=>{
+    setError('');setBusyAppId(app.id);
+    try{await apiFetch('/api/admissions/'+app.id+'/approve-merit?rank='+rank,{method:'POST'});setNotice('Application approved; registration fee can now be generated.');await loadData();}
+    catch(err){setError(err.message||'Approval failed.')}finally{setBusyAppId(null)}
   };
 
   const handleRegenerateCode = async (app) => {
@@ -209,19 +198,19 @@ const AdmissionsPage = () => {
     <div className="space-y-6 pb-12">
       <PageHeader
         eyebrow="Admissions Office"
-        title="Student Admission &"
-        accent="ID Desk."
-        subtitle="Register prospective students with JEE / 12th / Entrance Test / Management entry, process ₹15,000 Razorpay fee, generate first-come University Register IDs, and share the student onboarding link."
+        title={{dashboard:'Admission',new:'New',applications:'All',verification:'Application',payments:'Admission',enrollment:'Enrollment &'}[tab]}
+        accent={{dashboard:'Dashboard',new:'Application',applications:'Applications',verification:'Verification',payments:'Finance',enrollment:'Student IDs'}[tab]}
+        subtitle={{dashboard:'Follow application review, payment and enrollment status.',new:'Submit applicant information before review.',applications:'Track the current stage of each application.',verification:'Record manual document and eligibility reviews, then obtain independent approval.',payments:'Generate and capture the registration fee only after approval.',enrollment:'Confirm paid admissions, issue IDs and track student onboarding.'}[tab]}
         actions={
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
+            {tab==='enrollment'&&<button
               type="button"
               onClick={copySharedLink}
               className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/20 px-4 py-2 text-xs font-black uppercase tracking-wider text-sky-300 transition-colors"
             >
               {copiedLink ? <Check size={14} className="text-emerald-400" /> : <Link2 size={14} />}
               <span>{copiedLink ? 'Copied Shared Link' : 'Copy Student Onboarding Link'}</span>
-            </button>
+            </button>}
             <button
               type="button"
               onClick={loadData}
@@ -229,7 +218,7 @@ const AdmissionsPage = () => {
             >
               <RefreshCw size={14} /> Refresh
             </button>
-            {role === 'ADMIN' && (
+            {role === 'ADMIN' && tab==='dashboard' && (
               <Link
                 to="/portal/admin/users?createRole=ADMISSION"
                 className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-purple-500/35 bg-purple-500/15 hover:bg-purple-500/25 px-3.5 py-2 text-xs font-black uppercase tracking-wider text-purple-200"
@@ -241,7 +230,7 @@ const AdmissionsPage = () => {
         }
       />
 
-      <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-2">
+      {tab==='enrollment'&&<div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-slate-300">
           <Copy size={14} className="text-red-400" aria-hidden="true" />
           <span>Shared Student Update Link:</span>
@@ -250,7 +239,7 @@ const AdmissionsPage = () => {
         <span className="text-[11px] text-slate-400">
           Students use their generated University Register ID + single-use Verification Code on this page.
         </span>
-      </div>
+      </div>}
 
       {error && (
         <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
@@ -263,19 +252,23 @@ const AdmissionsPage = () => {
         </div>
       )}
 
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {tab==='dashboard'&&<section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <SummaryStatCard icon={UserPlus} label="Applications" value={applications.length}/>
+        <SummaryStatCard icon={CheckCircle2} label="Awaiting Review" value={applications.filter(a=>['APPLIED','DOCS_VERIFIED'].includes(a.status)).length}/>
+        <SummaryStatCard icon={Wallet} label="Awaiting Payment" value={applications.filter(a=>['MERIT_APPROVED','PAYMENT_PENDING'].includes(a.status)&&a.paymentStatus!=='PAID').length}/>
         <SummaryStatCard icon={GraduationCap} label="University IDs Issued" value={enrolledCount} />
         <SummaryStatCard icon={Wallet} label="Registration Collected" value={`INR ${totalFeeCollected.toLocaleString('en-IN')}`} />
         <SummaryStatCard icon={CheckCircle2} label="Onboarded Students" value={onboardedCount} />
         <SummaryStatCard icon={KeyRound} label="Pending Onboarding" value={Math.max(0, enrolledCount - onboardedCount)} />
-      </section>
+      </section>}
+      {tab==='dashboard'&&<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[['new','New Application'],['applications','All Applications'],['verification','Verification & Approval'],['payments','Admission Finance'],['enrollment','Enrollment & Student IDs']].map(([key,label])=><Link key={key} to={'/portal/admissions?tab='+key} className="border border-white/10 rounded-xl p-5 font-bold hover:border-red-500">{label}</Link>)}</div>}
 
-      <AdmissionCredentialsCard
+      {tab==='enrollment'&&<AdmissionCredentialsCard
         issued={issuedCredentials}
         onDismiss={() => setIssuedCredentials(null)}
-      />
+      />}
 
-      <AdmissionRegisterForm
+      {tab==='new'&&<AdmissionRegisterForm
         form={form}
         departments={metadata?.departments || []}
         registrationFeeInr={metadata?.registrationFeeInr || 15000}
@@ -283,16 +276,22 @@ const AdmissionsPage = () => {
         canCreate={canCreate}
         onChange={(field, val) => setForm((prev) => ({ ...prev, [field]: val }))}
         onSubmit={handleRegisterAndPay}
-      />
+      />}
 
-      <AdmissionApplicationsTable
-        applications={applications}
+      {tab==='verification'&&<AdmissionReviewTable rows={applications.filter(a=>['APPLIED','DOCS_VERIFIED'].includes(a.status))} loading={loading} canEdit={canEdit} canApprove={canApprove} username={rbac?.username||JSON.parse(localStorage.getItem('user')||'{}').username} busy={busyAppId} onVerify={handleVerify} onApprove={handleApprove}/>}
+      {['applications','payments','enrollment'].includes(tab)&&<AdmissionApplicationsTable
+        key={tab}
+        view={tab}
+        canCreate={canCreate}
+        canApprove={canApprove}
+        onFinalize={handleFinalize}
+        applications={tab==='payments'?applications.filter(a=>['MERIT_APPROVED','PAYMENT_PENDING','ENROLLED'].includes(a.status)):tab==='enrollment'?applications.filter(a=>a.paymentStatus==='PAID'||a.enrolledStudentId):applications}
         loading={loading}
         canEdit={canEdit}
         busyAppId={busyAppId}
         onResumePayment={handleResumePayment}
         onRegenerateCode={handleRegenerateCode}
-      />
+      />}
 
       <RazorpayCheckoutModal
         open={checkoutState.open}

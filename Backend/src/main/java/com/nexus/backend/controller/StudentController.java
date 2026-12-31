@@ -35,6 +35,8 @@ import java.util.Locale;
 @RequestMapping("/api/students")
 @CrossOrigin(origins = "*")
 public class StudentController {
+    @Autowired(required = false)
+    private SemesterCourseRegistrationService registrationScopeService;
     private final AttendanceRepository attendanceRepository;
     private final MarkRepository markRepository;
     private final StudentRepository studentRepository;
@@ -69,6 +71,19 @@ public class StudentController {
         this.userRepository = userRepository;
     }
 
+    private boolean canViewRecord(Student student) {
+        if (registrationScopeService==null) return true; // direct legacy unit fixtures
+        var authentication=org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if(authentication==null || !authentication.isAuthenticated()) return false;
+        return userRepository.findByUsername(authentication.getName())
+            .map(actor -> registrationScopeService.canReadStudent(actor,student)).orElse(false);
+    }
+    private void assertCanViewRecord(long id) {
+        if(registrationScopeService==null) return;
+        var student=studentRepository.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Student not found."));
+        if(!canViewRecord(student)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Student record is outside your assigned scope.");
+    }
+
     @GetMapping
     @PreAuthorize("isAuthenticated()")
     @RequirePermission(module = ErpModule.STUDENT_RECORDS, action = PermissionAction.VIEW)
@@ -76,6 +91,7 @@ public class StudentController {
     public List<StudentProfileResponse> listStudents(@RequestParam(required = false) String query) {
         String normalized = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         return studentRepository.findAll().stream()
+                .filter(this::canViewRecord)
                 .filter(s -> normalized.isEmpty() || matchesStudentQuery(s, normalized))
                 .map(this::toProfileResponse)
                 .toList();
@@ -115,13 +131,14 @@ public class StudentController {
     ) {
         Student student = getStudentForUsername(userDetails.getUsername());
         return markRepository.findByStudentId(student.getId()).stream()
+                .filter(m -> registrationScopeService==null || "PUBLISHED".equals(m.getApprovalStatus()))
                 .filter(m -> matchesMarkFilter(m, academicYear, semester))
                 .map(this::toMarkResponse)
                 .toList();
     }
 
     @GetMapping("/{id}/attendance")
-    @PreAuthorize("hasAnyRole('ADMIN', 'FACULTY', 'WARDEN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'FACULTY')")
     @RequirePermission(module = ErpModule.STUDENT_RECORDS, action = PermissionAction.VIEW)
     @Transactional(readOnly = true)
     public List<StudentAttendanceResponse> getAttendance(
@@ -130,6 +147,7 @@ public class StudentController {
             @RequestParam(required = false) String semester,
             @RequestParam(required = false) String courseCode
     ) {
+        assertCanViewRecord(id);
         return attendanceRepository.findByStudentId(id).stream()
                 .filter(a -> matchesAttendanceFilter(a, academicYear, semester, courseCode))
                 .map(this::toAttendanceResponse)
@@ -145,6 +163,7 @@ public class StudentController {
             @RequestParam(required = false) String academicYear,
             @RequestParam(required = false) String semester
     ) {
+        assertCanViewRecord(id);
         return markRepository.findByStudentId(id).stream()
                 .filter(m -> matchesMarkFilter(m, academicYear, semester))
                 .map(this::toMarkResponse)
@@ -152,12 +171,13 @@ public class StudentController {
     }
 
     @GetMapping("/{id}/dossier")
-    @PreAuthorize("hasAnyRole('ADMIN', 'FACULTY', 'WARDEN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'FACULTY')")
     @RequirePermission(module = ErpModule.STUDENT_RECORDS, action = PermissionAction.VIEW)
     @Transactional(readOnly = true)
     public StudentDossierResponse getStudentDossier(@PathVariable long id) {
         Student student = studentRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student record not found."));
+        if (!canViewRecord(student)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Student record is outside your assigned scope.");
         User user = student.getUser();
         String studentUsername = user != null ? user.getUsername() : student.getInstitutionalId();
 

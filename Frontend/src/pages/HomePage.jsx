@@ -8,7 +8,6 @@ import {
 } from 'lucide-react';
 import Badge from '../components/ui/Badge.jsx';
 import Card from '../components/ui/Card.jsx';
-import { useTheme } from '../context/ThemeContext.jsx';
 
 // Institutional Assets from src/picture/
 import logo from '../picture/logo.png';
@@ -18,7 +17,6 @@ import campusEvent from '../picture/lgu_event.png';
 import campusSports from '../picture/activity_sports.png';
 
 const HomePage = () => {
-    const { isDarkMode, toggleTheme } = useTheme();
     const { scrollYProgress } = useScroll();
     const scale = useTransform(scrollYProgress, [0, 1], [1, 1.2]);
 
@@ -32,7 +30,7 @@ const HomePage = () => {
     ];
 
     return (
-        <div className="spatial-scene bg-white dark:bg-[#050507] text-slate-900 dark:text-white transition-colors duration-700 overflow-hidden selection:bg-red-500/20 pt-24 min-h-screen">
+        <div className="spatial-scene dark bg-[#050507] text-white transition-colors duration-700 overflow-hidden selection:bg-red-500/20 pt-24 min-h-screen">
             
             <nav className="fixed top-0 w-full z-[100] bg-white/60 dark:bg-black/60 backdrop-blur-3xl border-b border-red-500/10">
                 <div className="max-w-7xl mx-auto px-8 h-24 flex items-center justify-between">
@@ -47,8 +45,8 @@ const HomePage = () => {
                     </motion.div>
 
                     <div className="hidden lg:flex items-center gap-12">
-                        {['Admissions', 'Academics', 'Research', 'Campus'].map(item => (
-                            <a key={item} href="#" className="relative group text-[10px] font-black uppercase tracking-[0.2em] hover:text-red-500 transition-colors">
+                        {[['Admissions','/login'], ['Academics','#academics'], ['Research','#academics'], ['Campus','#campus']].map(([item, target]) => (
+                            <a key={item} href={target} className="relative group text-[10px] font-black uppercase tracking-[0.2em] hover:text-red-500 transition-colors">
                                 {item}
                                 <span className="absolute -bottom-2 left-0 w-0 h-px bg-red-500 group-hover:w-full transition-all duration-500" />
                             </a>
@@ -70,19 +68,19 @@ const HomePage = () => {
                 <div className="max-w-6xl w-full grid lg:grid-cols-12 gap-12 items-center relative z-10">
                     <div className="lg:col-span-8 space-y-8 text-center lg:text-left">
                         <motion.div initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
-                            <Badge className="bg-red-500/10 text-red-500 border-red-500/10 px-6 py-1.5 rounded-full text-[9px] font-black uppercase tracking-[0.5em] mb-6">Asset Sync: Institutional Master Node</Badge>
+                            <Badge className="bg-red-500/10 text-red-500 border-red-500/10 px-6 py-1.5 rounded-full text-[9px] font-black uppercase tracking-[0.5em] mb-6">University ERP demo</Badge>
                             <h1 className="text-4xl sm:text-[6rem] font-black tracking-tighter italic uppercase leading-none text-slate-900 dark:text-white">
                                 KLU <br /> <span className="text-red-600 opacity-90">ERP.</span>
                             </h1>
                             <p className="max-w-lg lg:ml-0 mx-auto text-lg font-bold text-slate-400 dark:text-slate-500 mt-6 tracking-tight leading-relaxed italic border-l-4 border-red-600 pl-6">
-                                Converging Academic Excellence with <span className="text-red-600">Industrial Synergy</span>. Recognized as Category-I University by UGC.
+                                A connected workspace for <span className="text-red-600">academic and campus operations.</span>
                             </p>
                         </motion.div>
                         
                         <div className="flex flex-wrap items-center justify-center lg:justify-start gap-8">
-                            <button className="primary-button relative overflow-hidden group">
-                                <span className="relative z-10 flex items-center gap-3">Enquire Node <Sparkles size={18} /></span>
-                            </button>
+                            <Link to="/login" className="primary-button relative overflow-hidden group">
+                                <span className="relative z-10 flex items-center gap-3">Portal Entry <Sparkles size={18} /></span>
+                            </Link>
                             <Link to="/login" className="px-12 py-5 bg-white dark:bg-white/5 border-2 border-red-600/10 rounded-2xl font-black uppercase tracking-[0.3em] hover:bg-red-600/10 transition-all flex items-center gap-3 group">
                                 Access Terminal <ArrowRight className="group-hover:translate-x-2 transition-transform" />
                             </Link>
@@ -102,14 +100,14 @@ const HomePage = () => {
                 </div>
             </header>
 
-            <section className="py-40 px-8 max-w-7xl mx-auto grid lg:grid-cols-2 gap-24 items-center">
+            <section id="campus" className="scroll-mt-24 py-40 px-8 max-w-7xl mx-auto grid lg:grid-cols-2 gap-24 items-center">
                 <div className="space-y-10 relative">
                      <Badge className="bg-red-500/5 text-red-500 border-none text-[8px] font-black uppercase tracking-[0.5em] px-6 py-2 rounded-full">Visionary Synthesis</Badge>
                      <h2 className="text-4xl sm:text-6xl font-black tracking-tighter italic uppercase text-slate-900 dark:text-white leading-none">
                         World Class <br /> <span className="text-red-600">Intelligence.</span>
                      </h2>
                      <p className="text-xl font-bold leading-relaxed text-slate-400 border-l-4 border-slate-100 dark:border-white/5 pl-10">
-                        KLEF revels fosters amicable learning environment. Recognized as Category-I University by UGC, we consistently achieve top national/international rankings.
+                        Explore the campus, academic services and connected university workflows in this demonstration.
                      </p>
                      <div className="grid grid-cols-2 gap-6">
                         <img src={campusSports} className="rounded-3xl h-40 w-full object-cover grayscale hover:grayscale-0 transition-all" alt="Life Hub" />
@@ -127,7 +125,7 @@ const HomePage = () => {
                 </div>
             </section>
 
-            <section className="py-40 bg-slate-100/50 dark:bg-white/[0.02]">
+            <section id="academics" className="scroll-mt-24 py-40 bg-slate-100/50 dark:bg-white/[0.02]">
                 <div className="max-w-7xl mx-auto px-8">
                     <div className="text-center mb-24 max-w-2xl mx-auto space-y-6">
                         <Badge className="bg-red-600 text-white border-none text-[8px] font-black px-6 py-2 rounded-full uppercase tracking-[0.4em]">Integrated Hubs</Badge>
@@ -157,7 +155,7 @@ const HomePage = () => {
                             <img src={logo} className="w-20 h-20 object-contain" alt="Footer Node" />
                         </div>
                         <p className="text-sm font-black text-slate-400 leading-relaxed uppercase tracking-tighter opacity-60">
-                            Koneru Lakshmaiah Education Foundation. <br />Category-I Deemed to be University.
+                            Independent ERP demonstration. <br />For academic project use.
                         </p>
                         <div className="flex gap-8">
                            <Instagram size={24} className="hover:text-red-500 transition-colors cursor-pointer" />
@@ -203,7 +201,7 @@ const HomePage = () => {
                 </div>
 
                 <div className="border-t border-red-500/5 py-10 px-8 text-center bg-slate-50 dark:bg-black/40">
-                    <p className="text-[10px] font-black uppercase text-slate-400 tracking-[0.4em] opacity-30 italic">© 2026 KLEF Deemed to be University. System Status: Optimal Sync.</p>
+                    <p className="text-[10px] font-black uppercase text-slate-400 tracking-[0.4em] opacity-30 italic">KLU ERP Project Demonstration · Not an official university service.</p>
                 </div>
             </footer>
         </div>

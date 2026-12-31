@@ -43,7 +43,7 @@ const DashboardPage = () => {
     STUDENT: 'Your personal GPA, attendance compliance, enrolled courses, and hall updates.',
     FACULTY: 'Your department cohort attendance, subject marks, authored modules, and LMS uploads.',
     WARDEN: 'Your residence hall occupancy, pending student gate passes, and maintenance status.',
-    ADMISSION: 'Student admission intake, ₹15,000 Razorpay registration payments, and onboarding status.',
+    ADMISSION: 'Applications, registration fees and student onboarding.',
     ADMIN: 'Campus-wide accounts, courses, attendance compliance, and operational activity.',
   };
   const subtitle = ROLE_SUBTITLES[role] || 'Live ERP metrics scoped to your assigned package.';
@@ -52,7 +52,7 @@ const DashboardPage = () => {
     <div className="space-y-6 pb-12">
       <PageHeader
         eyebrow={`${role} • ${packageName}`}
-        title="Campus"
+        title={{ADMIN:"University",ADMISSION:"Admission",FACULTY:"Faculty",STUDENT:"Student",WARDEN:"Hostel"}[role]||"Campus"}
         accent="Dashboard."
         subtitle={subtitle}
         actions={

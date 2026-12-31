@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, Outlet } from 'react-router-dom';
+import { useNavigate, useLocation, Outlet } from 'react-router-dom';
 import {
   GraduationCap, CalendarCheck, FileText, Users, BookOpen, ClipboardList,
   LayoutDashboard, QrCode, Wallet, Building2, UserPlus, Award, Briefcase,
@@ -10,14 +10,16 @@ import { useTheme } from '../context/ThemeContext.jsx';
 import { useRbac } from '../context/RbacContext.jsx';
 import SidebarNav from '../components/layout/SidebarNav.jsx';
 import TopHeader from '../components/layout/TopHeader.jsx';
+import { routeAllowed, filterRoleMenu } from '../utils/routeAccess.js';
 
 const DashboardLayout = () => {
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(()=>typeof window!=='undefined'&&window.innerWidth>=1024);
   const [isHoverRevealed, setIsHoverRevealed] = useState(false);
   const [user, setUser] = useState(null);
 
-  const { rbac: rbacProfile, refreshRbac, clearRbac, can, lockedPeriods } = useRbac();
+  const { rbac: rbacProfile, refreshRbac, clearRbac, can, lockedPeriods, error:accessError } = useRbac();
   const navigate = useNavigate();
+  const location=useLocation();
   const { isDarkMode } = useTheme();
 
   useEffect(() => {
@@ -54,18 +56,19 @@ const DashboardLayout = () => {
       { path: '/portal/overview', icon: Home, label: 'Home' },
     ];
     if (hasPerm('ANALYTICS', 'VIEW')) {
-      coreItems.push({ path: '/portal/dashboard', icon: LayoutDashboard, label: 'Dashboard' });
+      coreItems.push({ path: role==='ADMISSION'&&hasPerm('ADMISSION','VIEW')?'/portal/admissions?tab=dashboard':'/portal/dashboard', icon: LayoutDashboard, label: 'Dashboard' });
     }
-    coreItems.push({ path: '/portal/workflows', icon: GitPullRequest, label: 'ERP Workflows' });
+    coreItems.push({ path: '/portal/workflows', icon: GitPullRequest, label: 'Workflows' });
     coreItems.push({
       path: '/portal/profile',
       icon: User,
       label: 'Profile',
       subItems: [
         { path: '/portal/profile?tab=personal', label: 'View Your Profile' },
-        { path: '/portal/profile?tab=date', label: 'Live Date & Day Ops' },
+        { path: '/portal/profile?tab=package', label: 'Access Package' },
       ],
     });
+    if(role==='ADMIN'||rbacProfile?.scopedResponsibilities?.length) coreItems.push({path:'/portal/institution',icon:Building2,label:'Institution Governance'});
     groups.push({ group: 'Core Portal', items: coreItems });
 
     // 2. Administration (USER_CONFIG)
@@ -85,14 +88,22 @@ const DashboardLayout = () => {
       groups.push({
         group: 'Admissions',
         items: [
-          { path: '/portal/admissions', icon: UserPlus, label: 'Admissions Desk' },
+          { path: '/portal/admissions?tab=new', icon: UserPlus, label: 'Admissions Desk', subItems: [
+             ...(role==='ADMIN'?[{ path: '/portal/admissions?tab=dashboard', label: 'Admission Dashboard' }]:[]),
+             { path: '/portal/admissions?tab=new', label: 'New Application' },
+             { path: '/portal/admissions?tab=applications', label: 'All Applications' },
+             { path: '/portal/admissions?tab=verification', label: 'Application Verification' },
+          ] },
+          { path: '/portal/admissions?tab=payments', icon: Wallet, label: 'Admission Finance' },
+          { path: '/portal/admissions?tab=enrollment', icon: GraduationCap, label: 'Enrollment & Student IDs' },
         ],
       });
     }
 
     // 3. Academics & Registration — KL ERP Reference Hierarchy (Role & Package Gated)
     const academicItems = [];
-    if (hasPerm('STUDENT_RECORDS', 'VIEW') && role !== 'STUDENT') {
+    if (role === "ADMIN" && hasPerm("CURRICULUM", "VIEW")) academicItems.push({ path: "/portal/admin/academic-terms", icon: GraduationCap, label: "Academic Lifecycle" });
+    if (hasPerm('STUDENT_RECORDS', 'VIEW') && ['ADMIN','FACULTY'].includes(role)) {
       academicItems.push({
         path: '/portal/student-records?section=list',
         icon: Users,
@@ -137,6 +148,7 @@ const DashboardLayout = () => {
         label: canEditAtt ? 'Attendance register (Take)' : 'Attendance register',
       });
     }
+    if (['ADMIN','FACULTY'].includes(role) && hasPerm('LMS','VIEW')) { academicItems.push({path:'/portal/lms/instructor/assignments',icon:ClipboardList,label:'Manage Assignments'}); academicItems.push({path:'/portal/klerp/quiz',icon:ClipboardList,label:'Manage Course Quizzes'}); }
     if (hasPerm('CURRICULUM', 'VIEW') || hasPerm('LMS', 'VIEW')) {
       const canEditCurr = canMutate('CURRICULUM');
       const canEditLms = canMutate('LMS');
@@ -149,8 +161,7 @@ const DashboardLayout = () => {
             { path: '/portal/lms/student/assignments', label: 'Assignments' },
             { path: '/portal/lms/student/courses?type=handouts', label: 'Handouts' },
             { path: '/portal/lms/student/courses', label: 'Material' },
-            { path: '/portal/klerp/exam_section?tab=End+Exam+Result', label: 'Internals' },
-            { path: '/portal/klerp/feedback', label: 'Session Feedback' },
+            
             { path: '/portal/lms/courses', label: 'Courses & Subjects' },
           ],
         });
@@ -158,8 +169,8 @@ const DashboardLayout = () => {
         const courseSubItems = [];
         if (hasPerm('CURRICULUM', 'VIEW')) {
           courseSubItems.push({
-            path: canEditCurr ? '/portal/admin/courses' : '/portal/lms/courses',
-            label: canEditCurr ? 'Manage Courses' : 'Courses & Subjects',
+            path: canEditCurr && role==='ADMIN' ? '/portal/admin/courses' : '/portal/lms/courses',
+            label: canEditCurr && role==='ADMIN' ? 'Manage Courses' : 'Courses & Subjects',
           });
         }
         if (hasPerm('LMS', 'VIEW')) {
@@ -171,7 +182,7 @@ const DashboardLayout = () => {
         academicItems.push({
           path: courseSubItems[0]?.path || '/portal/lms/courses',
           icon: GraduationCap,
-          label: canEditCurr || canEditLms ? 'Courses (Edit & Upload)' : 'Courses',
+          label: canEditCurr || canEditLms ? 'Course Management' : 'Courses',
           subItems: courseSubItems.length > 1 ? courseSubItems : undefined,
         });
       }
@@ -182,7 +193,7 @@ const DashboardLayout = () => {
         academicItems.push({
           path: '/portal/faculty/marks',
           icon: FileText,
-          label: 'Exam Section (Edit)',
+          label: 'Manage Exams',
           subItems: [
             { path: '/portal/faculty/marks', label: 'Marks & CSV Upload' },
             { path: '/portal/faculty/marks-view', label: 'Marks Ledger' },
@@ -214,7 +225,7 @@ const DashboardLayout = () => {
       });
     }
     if (hasPerm('LMS', 'VIEW') && role === 'STUDENT') {
-      academicItems.push({ path: '/portal/klerp/quiz', icon: ClipboardList, label: 'Quizes' });
+      academicItems.push({ path: '/portal/klerp/quiz', icon: ClipboardList, label: 'Quizzes' });
     }
     if (academicItems.length > 0) {
       const anyAcademicEdit = ['STUDENT_RECORDS', 'CURRICULUM', 'TIMETABLE', 'ATTENDANCE', 'EXAMINATION', 'LMS']
@@ -227,13 +238,13 @@ const DashboardLayout = () => {
 
     // 4. Campus, Fees & Student Services (Reference KL ERP Names)
     const campusItems = [];
-    if (hasPerm('FEES', 'VIEW')) {
+    if (hasPerm('FEES', 'VIEW') && role !== 'ADMISSION') {
       campusItems.push({
         path: '/portal/finance/fees?tab=structure',
         icon: Wallet,
-        label: 'Fee Payments',
+        label: role==='STUDENT' ? 'Fee Payments' : 'Finance & Fee Ledger',
         subItems: [
-          { path: '/portal/finance/fees?tab=receipts', label: 'My Payments' },
+          { path: '/portal/finance/fees?tab=receipts', label: role==='STUDENT'?'My Payments':'Receipts & Transactions' },
           { path: '/portal/finance/fees?tab=structure', label: 'My SEM Fee Structure' },
           { path: '/portal/finance/fees?tab=receipts&verify=1', label: 'Verify Fee Payment Status online' },
           ...(role === 'STUDENT' ? [
@@ -244,7 +255,8 @@ const DashboardLayout = () => {
             { path: '/portal/finance/fees?tab=quickpay&head=RE_REGISTRATION', label: 'PAY - RE REGISTRATION FEE' },
             { path: '/portal/finance/fees?tab=quickpay&head=DUES', label: 'PAY - DUES' },
           ] : [
-            { path: '/portal/finance/fees?tab=ledger', label: 'Fee Ledger & Waivers' },
+            { path: '/portal/finance/fees?tab=ledger', label: 'Fee Ledger' },
+            { path: '/portal/finance/fees?tab=waivers', label: 'Scholarships & Waivers' },
           ]),
         ],
       });
@@ -284,27 +296,19 @@ const DashboardLayout = () => {
       campusItems.push({
         path: '/portal/klerp/transport?tab=Route+Pass',
         icon: Bus,
-        label: 'My Transportation',
+        label: role==='ADMIN'?'Transport Management':'My Transportation',
         subItems: [
-          { path: '/portal/klerp/transport?tab=Route+Pass', label: 'Student Bus Registration' },
-          { path: '/portal/klerp/transport?tab=Bus+Timings+%26+Stops', label: 'Student Bus Seat Info' },
+          { path: '/portal/klerp/transport?tab=Route+Pass', label: role==='ADMIN'?'Route Pass Management':'Student Bus Registration' },
+          { path: '/portal/klerp/transport?tab=Bus+Timings+%26+Stops', label: role==='ADMIN'?'Bus Routes & Stops':'Student Bus Seat Info' },
         ],
       });
     }
     if (hasPerm('INFRASTRUCTURE', 'VIEW')) {
-      campusItems.push({
-        path: '/portal/klerp/ticketing',
-        icon: Wrench,
-        label: 'Infrastructure Related',
-        subItems: [
-          { path: '/portal/klerp/infra_software', label: 'Infra Software List' },
-          { path: '/portal/klerp/ticketing', label: 'Submit FeedBack' },
-        ],
-      });
       campusItems.push({ path: '/portal/klerp/ticketing?tab=Raise+Ticket', icon: HelpCircle, label: 'Ticketing Support' });
     }
     if (hasPerm('STUDENT_SERVICES', 'VIEW')) {
-      campusItems.push({
+      if(role!=='STUDENT') campusItems.push({path:'/portal/klerp/nodue?tab=Clearance+Queue',icon:CheckSquare,label:'No-Due Clearance Queue'});
+      else campusItems.push({
         path: '/portal/klerp/nodue?tab=My+Dues%2FFines',
         icon: CheckSquare,
         label: 'Nodue',
@@ -336,7 +340,7 @@ const DashboardLayout = () => {
         subItems: [
           { path: '/portal/klerp/crt?tab=CRT+Schedule', label: 'CRT Courses' },
           { path: '/portal/klerp/crt?tab=Training+Attendance', label: 'Attendance' },
-          { path: '/portal/klerp/timetable', label: 'Timetable' },
+          
         ],
       });
       campusItems.push({ path: '/portal/klerp/career_choice', icon: Compass, label: 'Career Choice' });
@@ -364,7 +368,7 @@ const DashboardLayout = () => {
     return groups;
   };
 
-  const activeMenu = buildDynamicMenu();
+  const activeMenu = filterRoleMenu(buildDynamicMenu(), rbacProfile);
   const packageLabel = rbacProfile?.packageName || user.packageName || `${role} Package`;
   const moduleCount = rbacProfile?.allowedModules?.length || 0;
   const scopeBadge = `${role} • ${packageLabel}${rbacProfile?.hasCustomOverrides ? ' (Custom)' : ''} • ${moduleCount} Modules`;
@@ -417,7 +421,8 @@ const DashboardLayout = () => {
                 </div>
               </div>
             )}
-            <Outlet />
+            {!rbacProfile ? (accessError ? <section role="alert" className="rounded-xl border border-red-500/40 p-6"><h1 className="font-bold">Unable to load authorized access</h1><p className="text-sm mt-2">The ERP connection or session is unavailable. Try refreshing your permissions or sign in again.</p><div className="flex gap-3 mt-4"><button onClick={refreshRbac} className="rounded-xl bg-red-600 px-4 py-2">Retry</button><button onClick={handleLogout} className="rounded-xl border px-4 py-2">Sign in again</button></div></section> : <p role="status" className="p-6">Loading authorized access…</p>) : routeAllowed(location.pathname+location.search,rbacProfile) ? <Outlet context={{activeMenu,role}} /> :
+              <section role="alert" className="m-6 rounded-xl border border-red-500/40 p-6"><h1 className="text-xl font-bold">Access restricted</h1><p className="mt-2">This page is not available to your assigned role or access package.</p><button className="mt-4 rounded-lg bg-red-600 px-4 py-2 text-white" onClick={()=>navigate('/portal/overview')}>Return to home</button></section>}
           </div>
         </main>
       </div>

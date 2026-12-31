@@ -21,6 +21,7 @@ const StatTile = ({ icon: Icon, label, value, detail, tone = 'text-red-400' }) =
 const ProfileMetricsGrid = ({ profile, moduleCount }) => {
   const role = profile.role;
 
+  if(role==='ADMISSION')return <div className="grid grid-cols-1 sm:grid-cols-2 gap-4"><StatTile icon={Package} label="Assigned modules" value={moduleCount}/><StatTile icon={Users} label="Office" value="Admissions"/></div>;
   if (role === 'STUDENT') {
     const feeValue = profile.feeDue == null ? 'INR 0' : `INR ${Number(profile.feeDue).toLocaleString('en-IN')}`;
     const attValue = profile.attendancePercentage == null ? '—' : `${profile.attendancePercentage}%`;
