@@ -2,7 +2,7 @@
 // enforce role, permissions, record scope and mutation prerequisites.
 const rules=[
   [/^\/portal\/?$/,null,null],
-  [/^\/portal\/(overview|profile|workflows)\/?$/,null,null],
+  [/^\/portal\/(overview|profile)\/?$/,null,null], [/^\/portal\/workflows\/?$/,['ADMIN'],null],
   [/^\/portal\/(dashboard|analytics)\/?$/,null,'ANALYTICS'],
   [/^\/portal\/admin\/dashboard\/?$/,['ADMIN'],'ANALYTICS'],
   [/^\/portal\/admin\/(users|rbac|services)\/?$/,['ADMIN'],'USER_CONFIG'],
