@@ -3,6 +3,7 @@
 const rules=[
   [/^\/portal\/?$/,null,null],
   [/^\/portal\/(overview|profile)\/?$/,null,null],
+  [/^\/portal\/messages\/?$/,['STUDENT','FACULTY'],null],
   [/^\/portal\/workflows\/?$/,['ADMIN'],null],
   [/^\/portal\/(dashboard|analytics)\/?$/,null,'ANALYTICS'],
   [/^\/portal\/admin\/dashboard\/?$/,['ADMIN'],'ANALYTICS'],
