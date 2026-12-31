@@ -1,3 +1,4 @@
+import RecordDetails from '../../components/ui/RecordDetails.jsx';
 import React, { useEffect, useState } from 'react';
 import { Plus, FileSearch, CheckCircle2 } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
@@ -247,13 +248,14 @@ const RbacGovernance = () => {
             {auditLogs.length === 0 ? (
               <p className="text-xs text-slate-500">No audit entries yet.</p>
             ) : (
-              auditLogs.slice(0, 40).map((log) => (
+              auditLogs.map((log) => (
                 <div key={log.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-300">
                   <div>
                     <span className="font-bold text-white">{log.event}</span>
                     {log.reason && <span className="ml-2 text-slate-400">— {log.reason}</span>}
                   </div>
                   <span className="text-[10px] text-slate-500">{log.actorUsername} · {log.actorRole}</span>
+                  <RecordDetails title={log.event || 'Audit entry'} compact fields={[{label:'Event',value:log.event},{label:'Reason',value:log.reason},{label:'Actor ID',value:log.actorUsername},{label:'Actor role',value:log.actorRole}]}/>
                 </div>
               ))
             )}

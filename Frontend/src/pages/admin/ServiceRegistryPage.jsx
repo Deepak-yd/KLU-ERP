@@ -1,3 +1,4 @@
+import RecordDetails from '../../components/ui/RecordDetails.jsx';
 import React, { useEffect, useState } from 'react';
 import { ExternalLink, RefreshCw, Server, ShieldCheck } from 'lucide-react';
 import PageHeader from '../../components/ui/PageHeader.jsx';
@@ -111,6 +112,7 @@ const ServiceRegistryPage = () => {
                   </div>
                   <p className="font-mono text-slate-300">{inst.uri}</p>
                   <p className="text-[11px] text-slate-500 truncate">{inst.instanceId}</p>
+                  <RecordDetails title={inst.serviceId} fields={[{label:'Service ID',value:inst.serviceId},{label:'Instance ID',value:inst.instanceId},{label:'Status',value:inst.status},{label:'URI',value:inst.uri}]}/>
                 </div>
               ))}
             </div>
