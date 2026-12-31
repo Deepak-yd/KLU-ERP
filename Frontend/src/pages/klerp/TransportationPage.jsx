@@ -1,3 +1,4 @@
+import RecordDetails from '../../components/ui/RecordDetails.jsx';
 import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Bus, MapPin, CheckCircle2, CreditCard, Lock } from 'lucide-react';
@@ -122,6 +123,7 @@ const TransportationPage = () => {
             <div key={e.id} className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
               <span className="text-white">{e.ownerUsername} · {e.title} · {e.metaValue}</span>
               <div className="flex items-center gap-2">
+                <RecordDetails title={e.title || 'Bus pass request'} compact fields={[{label:'Student ID',value:e.ownerUsername},{label:'Requested route',value:e.title},{label:'Boarding stop',value:e.metaValue},{label:'Status',value:e.status}]}/>
                 <span className="text-emerald-400 font-semibold">{e.status}</span>
                 {canApprove && e.status === 'SUBMITTED' && (
                   <button type="button" onClick={() => handleStatus(e.id, 'APPROVED')} className="rounded bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1 text-white font-semibold">

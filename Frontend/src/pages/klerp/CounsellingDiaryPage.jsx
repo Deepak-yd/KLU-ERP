@@ -1,3 +1,4 @@
+import RecordDetails from '../../components/ui/RecordDetails.jsx';
 import React, { useEffect, useState } from 'react';
 import { HeartHandshake, Plus } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
@@ -142,7 +143,7 @@ const CounsellingDiaryPage = () => {
                   <td className="py-3 pr-3">{entry.metaValue}</td>
                   <td className="py-3 pr-3">{entry.ownerUsername}</td>
                   <td className="py-3 pr-3">{entry.title}</td>
-                  <td className="py-3 pr-3 max-w-md">{entry.details}</td>
+                  <td className="py-3 pr-3 max-w-md"><p className="line-clamp-3">{entry.details}</p><RecordDetails title={`Counselling entry #${entry.id}`} className="mt-2" fields={[{label:'Reference number',value:entry.id},{label:'Academic year / semester',value:entry.metaValue},{label:'Recorded by',value:entry.ownerUsername},{label:'Category and interaction',value:entry.title},{label:'Discussion and remarks',value:entry.details},{label:'Status',value:entry.status}]}/></td>
                   <td className="py-3 font-semibold text-emerald-400">{entry.status}</td>
                 </tr>
               ))

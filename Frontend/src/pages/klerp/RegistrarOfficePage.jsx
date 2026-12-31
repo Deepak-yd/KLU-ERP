@@ -1,3 +1,4 @@
+import RecordDetails from '../../components/ui/RecordDetails.jsx';
 import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Bell, CheckCircle2, FileCheck2, Landmark, Send } from 'lucide-react';
@@ -241,6 +242,7 @@ const RegistrarOfficePage = () => {
                 </div>
                 <p className="text-slate-400">{e.details}</p>
                 {e.handlerNotes && <p className="text-emerald-300">Note: {e.handlerNotes}</p>}
+                <RecordDetails title={e.title} fields={[{label:'Request',value:e.title},{label:'Applicant ID',value:e.ownerUsername},{label:'Status',value:e.status},{label:'Submitted details',value:e.details},{label:'Registrar note',value:e.handlerNotes}]}/>
                 {isRegistrar && e.status === 'SUBMITTED' && (
                   <button
                     type="button"
@@ -291,7 +293,7 @@ const RegistrarOfficePage = () => {
                   <span className="font-bold text-white">{c.sourceModule || 'UNIVERSITY'}</span>
                   <span className="text-[10px] font-mono text-slate-400">{c.createdAt ? c.createdAt.slice(0, 10) : 'LIVE'}</span>
                 </div>
-                <p className="text-slate-300">{c.text}</p>
+                <p className="text-slate-300 line-clamp-3">{c.text}</p><RecordDetails title={`Circular · ${c.sourceModule || 'UNIVERSITY'}`} fields={[{label:'Source',value:c.sourceModule || 'UNIVERSITY'},{label:'Published date',value:c.createdAt?c.createdAt.slice(0,10):'LIVE'},{label:'Full circular text',value:c.text}]}/>
               </div>
             ))}
           </div>
