@@ -1,67 +1,71 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import Login from './pages/Login.jsx';
 import DashboardLayout from './layouts/DashboardLayout.jsx';
-import StudentDirectory from './pages/student/StudentDirectory.jsx';
-import HostelRequestPage from './pages/student/HostelRequestPage.jsx';
-import StudentAttendance from './pages/student/Attendance';
-import StudentResults from './pages/student/Results.jsx';
-import AttendanceRosterPage from './pages/faculty/AttendanceRosterPage.jsx';
-import MarksLedgerPage from './pages/faculty/MarksLedgerPage.jsx';
-import LmsMaterialsViewPage from './pages/lms/LmsMaterialsViewPage.jsx';
-import FacultyMarkAttendance from './pages/faculty/MarkAttendance';
-import LmsMyCourses from './pages/lms/MyCourses';
-import LmsAssignments from './pages/lms/Assignments';
-import ManagedAssignments from './pages/lms/ManagedAssignments.jsx';
-import LmsCourseList from './pages/lms/CourseList';
-import LmsCoursePlayer from './pages/lms/CoursePlayer';
-import LmsQuiz from './pages/lms/Quiz';
-import LmsInstructorCourses from './pages/lms/InstructorCourses';
-import FacultyEnterMarks from './pages/faculty/EnterMarks';
-import AdminUserManagement from './pages/admin/Users';
-import AdminCourses from './pages/admin/Courses.jsx';
-import AcademicTerms from './pages/admin/AcademicTerms.jsx';
-import InstitutionWorkspace from './pages/admin/InstitutionWorkspace.jsx';
-import QuizWorkspace from './pages/klerp/QuizWorkspace.jsx';
-import RbacGovernance from './pages/admin/RbacGovernance.jsx';
-import ServiceRegistryPage from './pages/admin/ServiceRegistryPage.jsx';
-import AdminReports from './pages/lms/AdminReports.jsx';
+const StudentDirectory = lazy(() => import('./pages/student/StudentDirectory.jsx'));
+const HostelRequestPage = lazy(() => import('./pages/student/HostelRequestPage.jsx'));
+const StudentAttendance = lazy(() => import('./pages/student/Attendance'));
+const StudentResults = lazy(() => import('./pages/student/Results.jsx'));
+const AttendanceRosterPage = lazy(() => import('./pages/faculty/AttendanceRosterPage.jsx'));
+const MarksLedgerPage = lazy(() => import('./pages/faculty/MarksLedgerPage.jsx'));
+const LmsMaterialsViewPage = lazy(() => import('./pages/lms/LmsMaterialsViewPage.jsx'));
+const FacultyMarkAttendance = lazy(() => import('./pages/faculty/MarkAttendance'));
+const LmsMyCourses = lazy(() => import('./pages/lms/MyCourses'));
+const LmsAssignments = lazy(() => import('./pages/lms/Assignments'));
+const ManagedAssignments = lazy(() => import('./pages/lms/ManagedAssignments.jsx'));
+const LmsCourseList = lazy(() => import('./pages/lms/CourseList'));
+const LmsCoursePlayer = lazy(() => import('./pages/lms/CoursePlayer'));
+const LmsQuiz = lazy(() => import('./pages/lms/Quiz'));
+const LmsInstructorCourses = lazy(() => import('./pages/lms/InstructorCourses'));
+const FacultyEnterMarks = lazy(() => import('./pages/faculty/EnterMarks'));
+const AdminUserManagement = lazy(() => import('./pages/admin/Users'));
+const AdminCourses = lazy(() => import('./pages/admin/Courses.jsx'));
+const AcademicTerms = lazy(() => import('./pages/admin/AcademicTerms.jsx'));
+const InstitutionWorkspace = lazy(() => import('./pages/admin/InstitutionWorkspace.jsx'));
+const QuizWorkspace = lazy(() => import('./pages/klerp/QuizWorkspace.jsx'));
+const RbacGovernance = lazy(() => import('./pages/admin/RbacGovernance.jsx'));
+const ServiceRegistryPage = lazy(() => import('./pages/admin/ServiceRegistryPage.jsx'));
+const AdminReports = lazy(() => import('./pages/lms/AdminReports.jsx'));
 import { ThemeProvider } from './context/ThemeContext.jsx';
 import { RbacProvider } from './context/RbacContext.jsx';
 import HomePage from './pages/HomePage.jsx';
-import PasswordReset from './pages/PasswordReset.jsx';
+const PasswordReset = lazy(() => import('./pages/PasswordReset.jsx'));
+const Register = lazy(() => import('./pages/Register.jsx'));
+const AccountRequests = lazy(() => import('./pages/operations/AccountRequests.jsx'));
 
-import Overview from './pages/Overview';
-import Profile from './pages/Profile.jsx';
-import AssignmentDetail from './pages/lms/AssignmentDetail.jsx';
-import ModuleExplorer from './pages/lms/ModuleExplorer.jsx';
-import DashboardPage from './pages/DashboardPage.jsx';
-import WorkflowsHub from './pages/WorkflowsHub.jsx';
-import ExamHub from './pages/academic/ExamHub.jsx';
-import AdmissionsFinanceHr from './pages/operations/AdmissionsFinanceHr.jsx';
-import AdmissionsPage from './pages/operations/AdmissionsPage.jsx';
-import CampusServicesHub from './pages/operations/CampusServicesHub.jsx';
-import SpecializedPortals from './pages/operations/SpecializedPortals.jsx';
-import StudentOnboarding from './pages/StudentOnboarding.jsx';
-import KlerpModulePage from './pages/klerp/KlerpModulePage.jsx';
-import AcademicRegistrationPage from './pages/klerp/AcademicRegistrationPage.jsx';
-import CounsellingDiaryPage from './pages/klerp/CounsellingDiaryPage.jsx';
-import NoDueClearancePage from './pages/klerp/NoDueClearancePage.jsx';
-import ExamSectionPage from './pages/klerp/ExamSectionPage.jsx';
-import CareerChoicePage from './pages/klerp/CareerChoicePage.jsx';
-import ClubsAndActivitiesPage from './pages/klerp/ClubsAndActivitiesPage.jsx';
-import TimeTablePage from './pages/klerp/TimeTablePage.jsx';
-import CrtTrainingPage from './pages/klerp/CrtTrainingPage.jsx';
-import PsychometricTestsPage from './pages/klerp/PsychometricTestsPage.jsx';
-import RegistrarOfficePage from './pages/klerp/RegistrarOfficePage.jsx';
-import TransportationPage from './pages/klerp/TransportationPage.jsx';
-import TicketingSupportPage from './pages/klerp/TicketingSupportPage.jsx';
-import FeedbackSurveyPage from './pages/klerp/FeedbackSurveyPage.jsx';
-import FeePaymentsPage from './pages/operations/FeePaymentsPage.jsx';
-import HostelPage from './pages/operations/HostelPage.jsx';
-import LibraryPage from './pages/operations/LibraryPage.jsx';
+const Overview = lazy(() => import('./pages/Overview'));
+const Profile = lazy(() => import('./pages/Profile.jsx'));
+const AssignmentDetail = lazy(() => import('./pages/lms/AssignmentDetail.jsx'));
+const ModuleExplorer = lazy(() => import('./pages/lms/ModuleExplorer.jsx'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage.jsx'));
+const WorkflowsHub = lazy(() => import('./pages/WorkflowsHub.jsx'));
+const ExamHub = lazy(() => import('./pages/academic/ExamHub.jsx'));
+const AdmissionsFinanceHr = lazy(() => import('./pages/operations/AdmissionsFinanceHr.jsx'));
+const AdmissionsPage = lazy(() => import('./pages/operations/AdmissionsPage.jsx'));
+const CampusServicesHub = lazy(() => import('./pages/operations/CampusServicesHub.jsx'));
+const SpecializedPortals = lazy(() => import('./pages/operations/SpecializedPortals.jsx'));
+const StudentOnboarding = lazy(() => import('./pages/StudentOnboarding.jsx'));
+const KlerpModulePage = lazy(() => import('./pages/klerp/KlerpModulePage.jsx'));
+const AcademicRegistrationPage = lazy(() => import('./pages/klerp/AcademicRegistrationPage.jsx'));
+const CounsellingDiaryPage = lazy(() => import('./pages/klerp/CounsellingDiaryPage.jsx'));
+const NoDueClearancePage = lazy(() => import('./pages/klerp/NoDueClearancePage.jsx'));
+const ExamSectionPage = lazy(() => import('./pages/klerp/ExamSectionPage.jsx'));
+const CareerChoicePage = lazy(() => import('./pages/klerp/CareerChoicePage.jsx'));
+const ClubsAndActivitiesPage = lazy(() => import('./pages/klerp/ClubsAndActivitiesPage.jsx'));
+const TimeTablePage = lazy(() => import('./pages/klerp/TimeTablePage.jsx'));
+const CrtTrainingPage = lazy(() => import('./pages/klerp/CrtTrainingPage.jsx'));
+const PsychometricTestsPage = lazy(() => import('./pages/klerp/PsychometricTestsPage.jsx'));
+const RegistrarOfficePage = lazy(() => import('./pages/klerp/RegistrarOfficePage.jsx'));
+const TransportationPage = lazy(() => import('./pages/klerp/TransportationPage.jsx'));
+const StudentActivitiesQueue = lazy(() => import('./pages/klerp/StudentActivitiesQueue.jsx'));
+const InfrastructurePage = lazy(() => import('./pages/klerp/InfrastructurePage.jsx'));
+const TicketingSupportPage = lazy(() => import('./pages/klerp/TicketingSupportPage.jsx'));
+const FeedbackSurveyPage = lazy(() => import('./pages/klerp/FeedbackSurveyPage.jsx'));
+const FeePaymentsPage = lazy(() => import('./pages/operations/FeePaymentsPage.jsx'));
+const HostelPage = lazy(() => import('./pages/operations/HostelPage.jsx'));
+const LibraryPage = lazy(() => import('./pages/operations/LibraryPage.jsx'));
 
 const PortalIndex = () => {
   const user = JSON.parse(localStorage.getItem('user'));
@@ -75,11 +79,12 @@ function App() {
     <ThemeProvider>
       <RbacProvider>
       <Router>
+        <Suspense fallback={<div className="min-h-screen grid place-items-center" role="status">Loading…</div>}>
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/login" element={<Login />} />
           <Route path="/student-onboarding" element={<StudentOnboarding />} />
-          <Route path="/register" element={<Navigate to="/login" replace />} />
+          <Route path="/register" element={<Register />} />
           <Route path="/forgot-password" element={<PasswordReset />} />
           <Route path="/reset-password" element={<PasswordReset />} />
           
@@ -91,6 +96,7 @@ function App() {
             <Route path="workflows" element={<WorkflowsHub />} />
             <Route path="exams" element={<ExamHub />} />
             <Route path="admissions" element={<AdmissionsPage />} />
+            <Route path="account-requests" element={<AccountRequests />} />
             <Route path="operations" element={<AdmissionsFinanceHr />} />
             <Route path="finance/fees" element={<FeePaymentsPage />} />
             <Route path="services" element={<CampusServicesHub />} />
@@ -108,6 +114,8 @@ function App() {
             <Route path="klerp/psychometric" element={<PsychometricTestsPage />} />
             <Route path="klerp/registrar_office" element={<RegistrarOfficePage />} />
             <Route path="klerp/transport" element={<TransportationPage />} />
+            <Route path="klerp/activity-review" element={<StudentActivitiesQueue />} />
+            <Route path="klerp/infra_software" element={<InfrastructurePage />} />
             <Route path="klerp/ticketing" element={<TicketingSupportPage />} />
             <Route path="klerp/feedback" element={<FeedbackSurveyPage />} />
             <Route path="klerp/phd_exit_survey" element={<FeedbackSurveyPage />} />
@@ -147,6 +155,7 @@ function App() {
             <Route path="lms/instructor/courses" element={<LmsInstructorCourses />} />
           </Route>
         </Routes>
+        </Suspense>
         <Analytics />
         <SpeedInsights />
       </Router>
