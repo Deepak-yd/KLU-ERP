@@ -95,19 +95,12 @@ const DashboardLayout = () => {
     const coreItems = [
       { path: '/portal/overview', icon: Home, label: 'Home' },
     ];
+    if (['STUDENT','FACULTY'].includes(role)) coreItems.push({path:'/portal/messages',icon:MessageSquare,label:'Messages'});
     if (hasPerm('ANALYTICS', 'VIEW')) {
       coreItems.push({ path: role==='ADMISSION'&&hasPerm('ADMISSION','VIEW')?'/portal/admissions?tab=dashboard':'/portal/dashboard', icon: LayoutDashboard, label: 'Dashboard' });
     }
     if (role === 'ADMIN') coreItems.push({ path: '/portal/workflows', icon: GitPullRequest, label: 'Workflows' });
-    coreItems.push({
-      path: '/portal/profile',
-      icon: User,
-      label: 'Profile',
-      subItems: [
-        { path: '/portal/profile?tab=personal', label: 'View Your Profile' },
-        { path: '/portal/profile?tab=package', label: 'Access Package' },
-      ],
-    });
+    coreItems.push({ path: '/portal/profile', icon: User, label: 'Profile' });
     if(role==='ADMIN'||rbacProfile?.scopedResponsibilities?.length) coreItems.push({path:'/portal/institution',icon:Building2,label:'Institution Governance'});
     groups.push({ group: 'Core Portal', items: coreItems });
 
