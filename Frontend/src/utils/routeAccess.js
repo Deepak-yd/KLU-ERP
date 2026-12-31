@@ -38,7 +38,7 @@ const rules=[
 ];
 export const studentInfoModules={
   list:'STUDENT_RECORDS',profile:'STUDENT_RECORDS',
-  'end-exam':'EXAMINATION',internals:'EXAMINATION',cgpa:'EXAMINATION',
+  'end-exam':'EXAMINATION',internals:'EXAMINATION',
   attendance:'ATTENDANCE','attendance-download':'ATTENDANCE',
   fees:'FEES','fee-verification':'STUDENT_RECORDS',hostel:'HOSTEL',
   timetable:'TIMETABLE',awards:'STUDENT_RECORDS',discipline:'STUDENT_RECORDS'

@@ -27,6 +27,8 @@ test('role and nested-route policies deny unrelated content even if package mist
  assert.equal(routeAllowed('/portal/klerp/nodue?tab=Clearance+Queue',profile('WARDEN')),true);
  assert.equal(routeAllowed('/portal/klerp/quiz',profile('STUDENT')),true);
  assert.equal(routeAllowed('/portal/klerp/unknown',profile('ADMIN')),false);
+ assert.equal(routeAllowed('/portal/student-records?section=list',profile('FACULTY')),true);
+ assert.equal(routeAllowed('/portal/student-records?section=cgpa',profile('FACULTY')),false);
 });
 test('navigation removes empty groups and unauthorized children, and replaces stale parent URL',()=>{
  const mixed=[{group:'Test',items:[{path:'/portal/admin/users',label:'Admin'},{path:'/portal/admissions?tab=new',label:'Admissions',subItems:[{path:'/portal/admissions?tab=new',label:'New'},{path:'/portal/finance/fees',label:'Unrelated finance'}]}]}];

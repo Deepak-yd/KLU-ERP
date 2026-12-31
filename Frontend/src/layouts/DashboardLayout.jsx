@@ -115,7 +115,6 @@ const DashboardLayout = () => {
           { path: '/portal/student-records?section=attendance', label: 'Student Attendance Register' },
           { path: '/portal/student-records?section=attendance-download', label: 'Student Attendance Register Download' },
           { path: '/portal/student-records?section=awards', label: 'Student Awards and Achievements' },
-          { path: '/portal/student-records?section=cgpa', label: 'Student CGPA' },
           { path: '/portal/student-records?section=discipline', label: 'Student Discipline Issues' },
           { path: '/portal/student-records?section=fee-verification', label: 'Student Fee Verification' },
           { path: '/portal/student-records?section=list', label: 'Student List' },

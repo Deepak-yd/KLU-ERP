@@ -4,10 +4,15 @@ import com.nexus.backend.model.ErpModule;
 import com.nexus.backend.model.PermissionAction;
 import com.nexus.backend.rbac.RequirePermission;
 import com.nexus.backend.service.StudentOnboardingService;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 
 @RestController
@@ -41,6 +46,41 @@ public class AdmissionController {
             @RequestBody AdmissionRegistrationService.RegisterStudentRequest request,
             @AuthenticationPrincipal UserDetails userDetails){
         return registrationService.submitApplication(request,userDetails.getUsername());
+    }
+
+    @PostMapping(value = "/{id}/documents", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('ADMIN', 'ADMISSION')")
+    @RequirePermission(module = ErpModule.ADMISSION, action = PermissionAction.CREATE)
+    public AdmissionRegistrationService.AdmissionApplicationView uploadDocuments(
+            @PathVariable Long id,
+            @RequestParam(value = "marksheet", required = false) MultipartFile marksheet,
+            @RequestParam(value = "aadhaar", required = false) MultipartFile aadhaar,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        String actor = userDetails == null ? "ADMISSION" : userDetails.getUsername();
+        return registrationService.uploadDocuments(id, marksheet, aadhaar, actor);
+    }
+
+    @GetMapping("/{id}/documents/{docType}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'ADMISSION')")
+    @RequirePermission(module = ErpModule.ADMISSION, action = PermissionAction.VIEW)
+    public ResponseEntity<Resource> getDocument(@PathVariable Long id, @PathVariable String docType) {
+        AdmissionRegistrationService.LoadedDocument loaded = registrationService.loadDocument(id, docType);
+        String safeName = loaded.originalName().replace("\"", "");
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(loaded.contentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + safeName + "\"")
+                .body(loaded.resource());
+    }
+
+    @PostMapping("/{id}/application-fee")
+    @PreAuthorize("hasAnyRole('ADMIN', 'ADMISSION')")
+    @RequirePermission(module = ErpModule.ADMISSION, action = PermissionAction.CREATE)
+    public AdmissionRegistrationService.InitiateRegistrationResponse applicationFee(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        return registrationService.beginApplicationFeePayment(id, userDetails.getUsername());
     }
 
     @PostMapping("/{id}/payment")

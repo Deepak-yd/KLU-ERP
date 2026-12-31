@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   AlertTriangle, Award, Building2, CalendarCheck, ChevronRight,
-  Clock, Download, FileSpreadsheet, FileText, GraduationCap,
+  Clock, Download, FileSpreadsheet, FileText,
   ShieldCheck, User, Users, Wallet
 } from 'lucide-react';
 import Card from '../ui/Card.jsx';
@@ -13,7 +13,6 @@ export const STUDENT_INFO_SECTIONS = [
   { id: 'internals', label: 'Internal Exam Marks', icon: FileSpreadsheet },
   { id: 'attendance', label: 'Student Attendance Register', icon: CalendarCheck },
   { id: 'attendance-download', label: 'Attendance Register Download', icon: Download },
-  { id: 'cgpa', label: 'Student CGPA', icon: GraduationCap },
   { id: 'discipline', label: 'Student Discipline Issues', icon: AlertTriangle },
   { id: 'fees', label: 'Fee Details By RollNo', icon: Wallet },
   { id: 'fee-verification', label: 'Student Fee Verification', icon: ShieldCheck },

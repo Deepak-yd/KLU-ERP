@@ -26,7 +26,7 @@ import static org.mockito.Mockito.*;
 class AdmissionAndOnboardingServiceTest {
 
     @Test
-    void fullAdmissionPaymentGeneratesFirstComeIdAndSingleUseOnboardingExpiresAfterSubmit() {
+    void fullAdmissionPaymentGeneratesFirstComeIdAndSingleUseOnboardingExpiresAfterSubmit() throws Exception {
         AdmissionApplicationRepository appRepo = mock(AdmissionApplicationRepository.class);
         StudentRepository studentRepo = mock(StudentRepository.class);
         UserRepository userRepo = mock(UserRepository.class);
@@ -260,5 +260,42 @@ class AdmissionAndOnboardingServiceTest {
         // 7. Admin/Admission regenerates code -> student can update details again once
         var regen = admissionService.regenerateOnboardingCode(finalizedCse.applicationId(), "admin");
         assertDoesNotThrow(() -> onboardingService.verify("26000010001", regen.verificationCode()));
+
+        // 8. Management admission with document upload + early payment at submission still requires verification & approval
+        java.nio.file.Path tempUploadDir = java.nio.file.Files.createTempDirectory("klu-adm-test");
+        org.springframework.test.util.ReflectionTestUtils.setField(admissionService, "admissionUploadDir", tempUploadDir.toString());
+        var mgmtApp = admissionService.submitApplication(
+                new AdmissionRegistrationService.RegisterStudentRequest(
+                        "Meera Nair", "9822233344", "meera@example.com",
+                        "Computer Science", 2026, "MANAGEMENT", "90.0%", "91.5%", null
+                ),
+                "ADM0001"
+        );
+        var marksheet = new org.springframework.mock.web.MockMultipartFile(
+                "marksheet", "marksheet.pdf", "application/pdf", "pdf-bytes".getBytes());
+        var aadhaar = new org.springframework.mock.web.MockMultipartFile(
+                "aadhaar", "aadhaar.png", "image/png", "png-bytes".getBytes());
+        var docView = admissionService.uploadDocuments(mgmtApp.getId(), marksheet, aadhaar, "ADM0001");
+        assertTrue(docView.hasMarksheet());
+        assertTrue(docView.hasAadhaar());
+        assertEquals("marksheet.pdf", admissionService.loadDocument(mgmtApp.getId(), "marksheet").originalName());
+        assertEquals("aadhaar.png", admissionService.loadDocument(mgmtApp.getId(), "aadhaar").originalName());
+
+        var earlyOrder = admissionService.beginApplicationFeePayment(mgmtApp.getId(), "ADM0001");
+        PaymentTransaction txMgmt = txByOrder.get(earlyOrder.order().orderId());
+        txMgmt.setStatus("CAPTURED");
+        txMgmt.setRazorpayPaymentId("pay_mgmt_1");
+
+        // Finalizing before verification & merit approval must fail even when paid
+        assertThrows(ResponseStatusException.class,
+                () -> admissionService.finalizeRegistration(mgmtApp.getId(), "ADMIN"));
+
+        admissionService.verifyApplication(mgmtApp.getId(), "ADM0001",
+                new AdmissionRegistrationService.ReviewRequest(true, true, true, "Checked marksheet & aadhaar"));
+        admissionService.approveMerit(mgmtApp.getId(), 3, "ADMIN");
+
+        var finalizedMgmt = admissionService.finalizeRegistration(mgmtApp.getId(), "ADMIN");
+        assertEquals("26000010002", finalizedMgmt.universityId());
+        org.springframework.util.FileSystemUtils.deleteRecursively(tempUploadDir);
     }
 }

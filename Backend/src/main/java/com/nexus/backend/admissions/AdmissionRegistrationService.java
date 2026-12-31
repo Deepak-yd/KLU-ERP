@@ -15,6 +15,8 @@ import com.nexus.backend.repository.*;
 import com.nexus.backend.service.StudentOnboardingService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.UrlResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
@@ -22,8 +24,14 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.IOException;
+import java.net.MalformedURLException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -33,7 +41,9 @@ public class AdmissionRegistrationService {
 
     public static final double REGISTRATION_FEE_INR = 15000.0;
     public static final long REGISTRATION_FEE_PAISE = 1_500_000L;
-    private static final List<String> ADMISSION_TYPES = List.of("JEE", "12TH", "ENTRANCE_TEST", "MANAGEMENT");
+    private static final List<String> ADMISSION_TYPES = List.of("12TH", "JEE", "MANAGEMENT");
+    private static final List<String> ACCEPTED_ADMISSION_TYPES = List.of("12TH", "JEE", "MANAGEMENT", "ENTRANCE_TEST");
+    private static final Set<String> ALLOWED_DOC_EXTENSIONS = Set.of(".pdf", ".png", ".jpg", ".jpeg", ".webp");
 
     private final AdmissionApplicationRepository applicationRepository;
     private final StudentRepository studentRepository;
@@ -60,6 +70,9 @@ public class AdmissionRegistrationService {
 
     @Value("${MAIL_HOST:}")
     private String mailHost;
+
+    @Value("${app.admission-upload.dir:uploads/admissions}")
+    private String admissionUploadDir = "uploads/admissions";
 
     @Autowired
     public AdmissionRegistrationService(
@@ -117,39 +130,51 @@ public class AdmissionRegistrationService {
         }
 
         return applicationRepository.findAllByOrderByCreatedAtDesc().stream()
-                .map(app -> {
-                    StudentOnboardingService.OnboardingStatusSummary st = app.getEnrolledStudentId() == null
-                            ? null
-                            : statusByUsername.get(app.getEnrolledStudentId().toUpperCase(Locale.ROOT));
-                    PaymentTransaction capturedTx = app.getRazorpayOrderId()==null?null:paymentTransactionRepository.findByRazorpayOrderId(app.getRazorpayOrderId()).filter(t->"CAPTURED".equals(t.getStatus())&&t.getAmountPaise()==REGISTRATION_FEE_PAISE).orElse(null);
-                    return new AdmissionApplicationView(
-                            app.getId(),
-                            app.getApplicantName(),
-                            app.getPhone(),
-                            app.getEmail(),
-                            app.getDepartment(),
-                            app.getAdmissionYear(),
-                            app.getAdmissionType(),
-                            app.getTenthMarks(),
-                            app.getTwelfthMarks(),
-                            app.getEntranceScore(),
-                            app.getRegistrationFeeAmount(),
-                            capturedTx==null?app.getPaymentStatus():"PAID",
-                            app.getRazorpayOrderId(),
-                            capturedTx==null?app.getRazorpayPaymentId():capturedTx.getRazorpayPaymentId(),
-                            capturedTx==null?app.getReceiptNo():capturedTx.getReceiptNo(),
-                            app.getStatus(),
-                            app.getRegisteredBy(),
-                            app.getVerifiedBy(),
-                            app.getMeritRank(),
-                            app.getEnrolledStudentId(),
-                            app.isOnboardingCompleted() || (st != null && st.onboardingCompleted()),
-                            st != null && st.hasActiveCode(),
-                            st == null ? null : st.codeHint(),
-                            app.getCreatedAt()
-                    );
-                })
+                .map(app -> toView(app, statusByUsername))
                 .toList();
+    }
+
+    private AdmissionApplicationView toView(
+            AdmissionApplication app,
+            Map<String, StudentOnboardingService.OnboardingStatusSummary> statusByUsername
+    ) {
+        StudentOnboardingService.OnboardingStatusSummary st = app.getEnrolledStudentId() == null || statusByUsername == null
+                ? null
+                : statusByUsername.get(app.getEnrolledStudentId().toUpperCase(Locale.ROOT));
+        PaymentTransaction capturedTx = app.getRazorpayOrderId() == null ? null
+                : paymentTransactionRepository.findByRazorpayOrderId(app.getRazorpayOrderId())
+                        .filter(t -> "CAPTURED".equals(t.getStatus()) && t.getAmountPaise() == REGISTRATION_FEE_PAISE)
+                        .orElse(null);
+        return new AdmissionApplicationView(
+                app.getId(),
+                app.getApplicantName(),
+                app.getPhone(),
+                app.getEmail(),
+                app.getDepartment(),
+                app.getAdmissionYear(),
+                app.getAdmissionType(),
+                app.getTenthMarks(),
+                app.getTwelfthMarks(),
+                app.getEntranceScore(),
+                app.getRegistrationFeeAmount(),
+                capturedTx == null ? app.getPaymentStatus() : "PAID",
+                app.getRazorpayOrderId(),
+                capturedTx == null ? app.getRazorpayPaymentId() : capturedTx.getRazorpayPaymentId(),
+                capturedTx == null ? app.getReceiptNo() : capturedTx.getReceiptNo(),
+                app.getStatus(),
+                app.getRegisteredBy(),
+                app.getVerifiedBy(),
+                app.getMeritRank(),
+                app.getEnrolledStudentId(),
+                app.isOnboardingCompleted() || (st != null && st.onboardingCompleted()),
+                st != null && st.hasActiveCode(),
+                st == null ? null : st.codeHint(),
+                app.getMarksheetStoredName() != null && !app.getMarksheetStoredName().isBlank(),
+                app.getMarksheetOriginalName(),
+                app.getAadhaarStoredName() != null && !app.getAadhaarStoredName().isBlank(),
+                app.getAadhaarOriginalName(),
+                app.getCreatedAt()
+        );
     }
 
     @Transactional
@@ -247,14 +272,177 @@ public class AdmissionRegistrationService {
     }
 
     @Transactional
-    public InitiateRegistrationResponse beginPayment(Long id,String actorUsername){
-        AdmissionApplication app=lockApplication(id);
-        if("PAYMENT_PENDING".equals(app.getStatus())&&app.getRazorpayOrderId()!=null){
-            return new InitiateRegistrationResponse(app,razorpayService.describeOrder(app.getRazorpayOrderId(),app.getApplicantName(),app.getEmail()));
+    public AdmissionApplicationView uploadDocuments(
+            Long id,
+            MultipartFile marksheet,
+            MultipartFile aadhaar,
+            String actorUsername
+    ) {
+        AdmissionApplication app = lockApplication(id);
+        if ("REJECTED".equalsIgnoreCase(app.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot upload documents for a rejected application.");
         }
-        if(!"MERIT_APPROVED".equals(app.getStatus()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Merit approval is required before issuing an admission fee.");
-        LocalDateTime now=LocalDateTime.now();
-        String name=app.getApplicantName(),email=app.getEmail();
+        boolean hasMarksheet = marksheet != null && !marksheet.isEmpty();
+        boolean hasAadhaar = aadhaar != null && !aadhaar.isEmpty();
+        if (!hasMarksheet && !hasAadhaar) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Attach a marksheet or Aadhaar card file to upload.");
+        }
+
+        List<String> uploadedLabels = new ArrayList<>();
+        if (hasMarksheet) {
+            StoredFileMeta meta = storeDocument(marksheet, "marksheet-" + app.getId());
+            deleteStoredDocumentIfPresent(app.getMarksheetStoredName());
+            app.setMarksheetOriginalName(meta.originalName());
+            app.setMarksheetStoredName(meta.storedName());
+            app.setMarksheetContentType(meta.contentType());
+            uploadedLabels.add("marksheet");
+        }
+        if (hasAadhaar) {
+            StoredFileMeta meta = storeDocument(aadhaar, "aadhaar-" + app.getId());
+            deleteStoredDocumentIfPresent(app.getAadhaarStoredName());
+            app.setAadhaarOriginalName(meta.originalName());
+            app.setAadhaarStoredName(meta.storedName());
+            app.setAadhaarContentType(meta.contentType());
+            uploadedLabels.add("aadhaar");
+        }
+
+        AdmissionApplication saved = applicationRepository.save(app);
+        auditService.record(
+                actorUsername, "ADMISSION", ErpModule.ADMISSION,
+                "AdmissionApplication", String.valueOf(id), "UPLOAD_DOCUMENTS", "INFO",
+                "Uploaded " + String.join(", ", uploadedLabels),
+                null, saved.getStatus()
+        );
+        return toView(saved, null);
+    }
+
+    @Transactional(readOnly = true)
+    public LoadedDocument loadDocument(Long id, String docType) {
+        AdmissionApplication app = applicationRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Admission application not found."));
+        String normalized = docType == null ? "" : docType.trim().toLowerCase(Locale.ROOT);
+        String storedName;
+        String originalName;
+        String contentType;
+        if ("marksheet".equals(normalized)) {
+            storedName = app.getMarksheetStoredName();
+            originalName = app.getMarksheetOriginalName();
+            contentType = app.getMarksheetContentType();
+        } else if ("aadhaar".equals(normalized) || "aadhar".equals(normalized)) {
+            storedName = app.getAadhaarStoredName();
+            originalName = app.getAadhaarOriginalName();
+            contentType = app.getAadhaarContentType();
+        } else {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Document type must be marksheet or aadhaar.");
+        }
+
+        if (storedName == null || storedName.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Requested document has not been uploaded.");
+        }
+
+        Path root = Path.of(admissionUploadDir == null || admissionUploadDir.isBlank() ? "uploads/admissions" : admissionUploadDir)
+                .toAbsolutePath().normalize();
+        Path target = root.resolve(storedName).normalize();
+        if (!target.startsWith(root) || !Files.exists(target) || !Files.isReadable(target)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Stored document file is unavailable.");
+        }
+        try {
+            Resource resource = new UrlResource(target.toUri());
+            return new LoadedDocument(
+                    resource,
+                    originalName == null || originalName.isBlank() ? storedName : originalName,
+                    contentType == null || contentType.isBlank() ? "application/octet-stream" : contentType
+            );
+        } catch (MalformedURLException ex) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unable to read document resource.");
+        }
+    }
+
+    private StoredFileMeta storeDocument(MultipartFile file, String prefix) {
+        String originalName = Path.of(Objects.requireNonNullElse(file.getOriginalFilename(), "document.pdf"))
+                .getFileName().toString();
+        String ext = "";
+        int dot = originalName.lastIndexOf('.');
+        if (dot >= 0 && dot < originalName.length() - 1) {
+            ext = originalName.substring(dot).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9.]", "");
+        }
+        if (!ALLOWED_DOC_EXTENSIONS.contains(ext)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Only PDF, PNG, JPG, JPEG, or WEBP documents are supported.");
+        }
+        Path root = Path.of(admissionUploadDir == null || admissionUploadDir.isBlank() ? "uploads/admissions" : admissionUploadDir)
+                .toAbsolutePath().normalize();
+        String storedName = prefix + "-" + UUID.randomUUID() + ext;
+        Path target = root.resolve(storedName).normalize();
+        if (!target.startsWith(root)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid upload path.");
+        }
+        try {
+            Files.createDirectories(root);
+            Files.copy(file.getInputStream(), target, StandardCopyOption.REPLACE_EXISTING);
+            return new StoredFileMeta(originalName, storedName, file.getContentType());
+        } catch (IOException ex) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to store uploaded document.");
+        }
+    }
+
+    private void deleteStoredDocumentIfPresent(String storedName) {
+        if (storedName == null || storedName.isBlank()) return;
+        Path root = Path.of(admissionUploadDir == null || admissionUploadDir.isBlank() ? "uploads/admissions" : admissionUploadDir)
+                .toAbsolutePath().normalize();
+        Path target = root.resolve(storedName).normalize();
+        if (target.startsWith(root)) {
+            try {
+                Files.deleteIfExists(target);
+            } catch (IOException ignored) { }
+        }
+    }
+
+    @Transactional
+    public InitiateRegistrationResponse beginApplicationFeePayment(Long id, String actorUsername) {
+        AdmissionApplication app = lockApplication(id);
+        if ("REJECTED".equalsIgnoreCase(app.getStatus()) || "ENROLLED".equalsIgnoreCase(app.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Application is not eligible for fee initiation.");
+        }
+        if (app.getRazorpayOrderId() != null) {
+            PaymentTransaction existingTx = paymentTransactionRepository.findByRazorpayOrderId(app.getRazorpayOrderId()).orElse(null);
+            if (existingTx != null && "CAPTURED".equalsIgnoreCase(existingTx.getStatus())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Admission registration fee has already been paid.");
+            }
+            return new InitiateRegistrationResponse(
+                    app,
+                    razorpayService.describeOrder(app.getRazorpayOrderId(), app.getApplicantName(), app.getEmail())
+            );
+        }
+        return createFeeOrderForApplication(app, actorUsername, "MERIT_APPROVED".equals(app.getStatus()));
+    }
+
+    @Transactional
+    public InitiateRegistrationResponse beginPayment(Long id, String actorUsername) {
+        AdmissionApplication app = lockApplication(id);
+        if (app.getRazorpayOrderId() != null) {
+            PaymentTransaction existingTx = paymentTransactionRepository.findByRazorpayOrderId(app.getRazorpayOrderId()).orElse(null);
+            if (("PAYMENT_PENDING".equals(app.getStatus()) || (existingTx != null && "CAPTURED".equalsIgnoreCase(existingTx.getStatus())))) {
+                return new InitiateRegistrationResponse(
+                        app,
+                        razorpayService.describeOrder(app.getRazorpayOrderId(), app.getApplicantName(), app.getEmail())
+                );
+            }
+        }
+        if (!"MERIT_APPROVED".equals(app.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Merit approval is required before issuing an admission fee.");
+        }
+        return createFeeOrderForApplication(app, actorUsername, true);
+    }
+
+    private InitiateRegistrationResponse createFeeOrderForApplication(
+            AdmissionApplication app,
+            String actorUsername,
+            boolean moveToPaymentPending
+    ) {
+        LocalDateTime now = LocalDateTime.now();
+        String name = app.getApplicantName();
+        String email = app.getEmail();
         FeeLedger registrationDemand = feeLedgerRepository.save(FeeLedger.builder()
                 .studentId("ADM-APP-" + app.getId())
                 .feeHead("ADMISSION REGISTRATION FEE")
@@ -272,7 +460,9 @@ public class AdmissionRegistrationService {
                 email
         );
 
-        app.setStatus("PAYMENT_PENDING");
+        if (moveToPaymentPending) {
+            app.setStatus("PAYMENT_PENDING");
+        }
         app.setPaymentStatus("PENDING");
         app.setRazorpayOrderId(order.orderId());
         app.setReceiptNo(order.receiptNo());
@@ -307,8 +497,9 @@ public class AdmissionRegistrationService {
             );
         }
 
-        if (!"PAYMENT_PENDING".equals(app.getStatus()) || app.getMeritRank()==null || app.getVerifiedBy()==null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"Application review and approval must precede enrollment.");
+        boolean eligibleStatus = "PAYMENT_PENDING".equals(app.getStatus()) || "MERIT_APPROVED".equals(app.getStatus());
+        if (!eligibleStatus || app.getMeritRank() == null || app.getVerifiedBy() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Application review and approval must precede enrollment.");
         }
         if (app.getRazorpayOrderId() == null || app.getRazorpayOrderId().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No Razorpay order found for this admission.");
@@ -456,12 +647,12 @@ public class AdmissionRegistrationService {
     private String normalizeAdmissionType(String raw) {
         if (raw == null || raw.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Admission type (JEE, 12TH, ENTRANCE_TEST, or MANAGEMENT) is required.");
+                    "Admission type (12TH, JEE, or MANAGEMENT) is required.");
         }
         String normalized = raw.trim().toUpperCase(Locale.ROOT).replace(' ', '_').replace('-', '_');
-        if (!ADMISSION_TYPES.contains(normalized)) {
+        if (!ACCEPTED_ADMISSION_TYPES.contains(normalized)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Admission type must be one of JEE, 12TH, ENTRANCE_TEST, or MANAGEMENT.");
+                    "Admission type must be one of 12TH, JEE, or MANAGEMENT.");
         }
         return normalized;
     }
@@ -543,6 +734,10 @@ public class AdmissionRegistrationService {
             boolean alreadyFinalized
     ) {}
 
+    public record StoredFileMeta(String originalName, String storedName, String contentType) {}
+
+    public record LoadedDocument(Resource resource, String originalName, String contentType) {}
+
     public record AdmissionApplicationView(
             Long id,
             String applicantName,
@@ -567,6 +762,10 @@ public class AdmissionRegistrationService {
             boolean onboardingCompleted,
             boolean hasActiveVerificationCode,
             String verificationCodeHint,
+            boolean hasMarksheet,
+            String marksheetFileName,
+            boolean hasAadhaar,
+            String aadhaarFileName,
             LocalDateTime createdAt
     ) {}
 }

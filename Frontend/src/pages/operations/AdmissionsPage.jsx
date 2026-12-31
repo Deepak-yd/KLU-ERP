@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link,useSearchParams } from 'react-router-dom';
 import { Check, CheckCircle2, Copy, GraduationCap, KeyRound, Link2, RefreshCw, UserPlus, Wallet } from 'lucide-react';
+import API_BASE_URL from '../../config';
 import { apiFetch } from '../../utils/api';
 import { useRbac } from '../../context/RbacContext';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import SummaryStatCard from '../../components/ui/SummaryStatCard.jsx';
 import AdmissionRegisterForm from '../../components/admissions/AdmissionRegisterForm.jsx';
+import AdmissionWorkflowPipeline from '../../components/admissions/AdmissionWorkflowPipeline.jsx';
 import AdmissionCredentialsCard from '../../components/admissions/AdmissionCredentialsCard.jsx';
 import AdmissionReviewTable from '../../components/admissions/AdmissionReviewTable.jsx';
 import AdmissionApplicationsTable from '../../components/admissions/AdmissionApplicationsTable.jsx';
@@ -30,6 +32,8 @@ const AdmissionsPage = () => {
   const [metadata, setMetadata] = useState(null);
   const [applications, setApplications] = useState([]);
   const [form, setForm] = useState(() => initialForm());
+  const [marksheetFile, setMarksheetFile] = useState(null);
+  const [aadhaarFile, setAadhaarFile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [busyAppId, setBusyAppId] = useState(null);
@@ -80,8 +84,8 @@ const AdmissionsPage = () => {
     }
   };
 
-  const handleRegisterAndPay = async (e) => {
-    e.preventDefault();
+  const handleRegisterAndPay = async (e, mode = 'save') => {
+    if (e?.preventDefault) e.preventDefault();
     setError('');
     setNotice('');
     setSubmitting(true);
@@ -100,9 +104,35 @@ const AdmissionsPage = () => {
           entranceScore: form.entranceScore === '' ? null : Number(form.entranceScore),
         }),
       });
-      setNotice('Application #'+resp.id+' submitted for review.');
+
+      if (marksheetFile || aadhaarFile) {
+        const fd = new FormData();
+        if (marksheetFile) fd.append('marksheet', marksheetFile);
+        if (aadhaarFile) fd.append('aadhaar', aadhaarFile);
+        await apiFetch(`/api/admissions/${resp.id}/documents`, {
+          method: 'POST',
+          body: fd,
+        });
+      }
+
+      if (mode === 'pay') {
+        const payResp = await apiFetch(`/api/admissions/${resp.id}/application-fee`, {
+          method: 'POST',
+        });
+        setForm(initialForm(metadata?.departments?.[0]?.department));
+        setMarksheetFile(null);
+        setAadhaarFile(null);
+        setCheckoutState({ open: true, applicationId: resp.id, orders: [payResp.order], fromNew: true });
+        setNotice(`Application #${resp.id} saved with documents. Complete payment below.`);
+        await loadData();
+        return;
+      }
+
+      setNotice('Application #' + resp.id + ' submitted for verification.');
       setForm(initialForm(metadata?.departments?.[0]?.department));
-      setParams({tab:'applications'});
+      setMarksheetFile(null);
+      setAadhaarFile(null);
+      setParams({ tab: 'applications' });
       await loadData();
     } catch (err) {
       setError(err.message || 'Unable to initiate admission registration.');
@@ -111,11 +141,33 @@ const AdmissionsPage = () => {
     }
   };
 
-  const handleCheckoutCompleted=async()=>{
-    setCheckoutState({open:false,applicationId:null,orders:[]});
-    setNotice('Registration payment captured. Confirm enrollment in the Enrollment workspace.');
-    setParams({tab:'enrollment'});
+  const handleCheckoutCompleted = async () => {
+    const paidFromNew = checkoutState.fromNew;
+    setCheckoutState({ open: false, applicationId: null, orders: [] });
+    setNotice(
+      paidFromNew
+        ? 'Registration payment captured! Next: complete Verification & Approval before issuing the Student ID.'
+        : 'Registration payment captured. Confirm enrollment in the Enrollment workspace.'
+    );
+    setParams({ tab: paidFromNew ? 'verification' : 'enrollment' });
     await loadData();
+  };
+
+  const handleViewDocument = async (appId, docType) => {
+    setError('');
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch(`${API_BASE_URL}/api/admissions/${appId}/documents/${docType}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error('Unable to load uploaded document.');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      setError(err.message || 'Unable to open document.');
+    }
   };
   const handleResumePayment=async(app)=>{
     setError('');setBusyAppId(app.id);
@@ -261,6 +313,7 @@ const AdmissionsPage = () => {
         <SummaryStatCard icon={CheckCircle2} label="Onboarded Students" value={onboardedCount} />
         <SummaryStatCard icon={KeyRound} label="Pending Onboarding" value={Math.max(0, enrolledCount - onboardedCount)} />
       </section>}
+      {tab==='dashboard'&&<AdmissionWorkflowPipeline applications={applications} />}
       {tab==='dashboard'&&<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[['new','New Application'],['applications','All Applications'],['verification','Verification & Approval'],['payments','Admission Finance'],['enrollment','Enrollment & Student IDs']].map(([key,label])=><Link key={key} to={'/portal/admissions?tab='+key} className="border border-white/10 rounded-xl p-5 font-bold hover:border-red-500">{label}</Link>)}</div>}
 
       {tab==='enrollment'&&<AdmissionCredentialsCard
@@ -272,13 +325,20 @@ const AdmissionsPage = () => {
         form={form}
         departments={metadata?.departments || []}
         registrationFeeInr={metadata?.registrationFeeInr || 15000}
+        marksheetFile={marksheetFile}
+        aadhaarFile={aadhaarFile}
         submitting={submitting}
         canCreate={canCreate}
         onChange={(field, val) => setForm((prev) => ({ ...prev, [field]: val }))}
+        onFileChange={(kind, file) => {
+          if (kind === 'marksheet') setMarksheetFile(file);
+          if (kind === 'aadhaar') setAadhaarFile(file);
+        }}
         onSubmit={handleRegisterAndPay}
+        onSubmitAndPay={() => handleRegisterAndPay(null, 'pay')}
       />}
 
-      {tab==='verification'&&<AdmissionReviewTable rows={applications.filter(a=>['APPLIED','DOCS_VERIFIED'].includes(a.status))} loading={loading} canEdit={canEdit} canApprove={canApprove} username={rbac?.username||JSON.parse(localStorage.getItem('user')||'{}').username} busy={busyAppId} onVerify={handleVerify} onApprove={handleApprove}/>}
+      {tab==='verification'&&<AdmissionReviewTable rows={applications.filter(a=>['APPLIED','DOCS_VERIFIED'].includes(a.status))} loading={loading} canEdit={canEdit} canApprove={canApprove} username={rbac?.username||JSON.parse(localStorage.getItem('user')||'{}').username} busy={busyAppId} onVerify={handleVerify} onApprove={handleApprove} onViewDocument={handleViewDocument}/>}
       {['applications','payments','enrollment'].includes(tab)&&<AdmissionApplicationsTable
         key={tab}
         view={tab}
