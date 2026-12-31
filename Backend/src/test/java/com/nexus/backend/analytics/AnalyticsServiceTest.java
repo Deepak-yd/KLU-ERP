@@ -33,8 +33,8 @@ class AnalyticsServiceTest {
         MaintenanceTicketRepository ticketRepo = mock(MaintenanceTicketRepository.class);
         AccessPackageRepository packageRepo = mock(AccessPackageRepository.class);
 
-        User studentUser = User.builder().id(1L).username("26000019999").role(Role.STUDENT).build();
-        User wardenUser = User.builder().id(2L).username("WRD0001").role(Role.WARDEN).build();
+        User studentUser = User.builder().id(1L).username("26000019999").role(Role.STUDENT).hostelBlock("Tulip Block").build();
+        User wardenUser = User.builder().id(2L).username("WRD0001").role(Role.WARDEN).hostelBlock("Tulip Block").build();
         Student student = Student.builder()
                 .id(11L)
                 .user(studentUser)
@@ -98,6 +98,14 @@ class AnalyticsServiceTest {
         assertTrue(wardenDash.courses().isEmpty());
         assertFalse(wardenDash.roleBreakdown().isEmpty());
         assertFalse(wardenDash.insights().isEmpty());
+        assertNull(wardenDash.campus().averageCgpa());
+        assertNull(wardenDash.summary().attendanceRate());
+        wardenUser.setHostelBlock("Empty Block");
+        AnalyticsResponse emptyWarden = service.getAnalytics("WRD0001");
+        assertEquals(0L, emptyWarden.campus().pendingGatePasses());
+        assertEquals(0L, emptyWarden.campus().totalStudents());
+        assertTrue(emptyWarden.recentActivity().isEmpty());
+        assertTrue(emptyWarden.roleBreakdown().isEmpty());
 
         assertTrue(studentDash.roleBreakdown().isEmpty());
     }
