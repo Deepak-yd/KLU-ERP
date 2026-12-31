@@ -9,8 +9,8 @@ const StatTile = ({ icon: Icon, label, value, detail, tone = 'text-red-400' }) =
   <Card className="border-white/10 bg-white/[0.04] p-5 flex items-start justify-between gap-4">
     <div className="min-w-0 space-y-1">
       <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">{label}</p>
-      <p className="text-2xl font-black tracking-tight text-white tabular-nums truncate">{value}</p>
-      {detail && <p className="text-xs text-slate-400 truncate">{detail}</p>}
+      <p className="text-2xl font-black tracking-tight text-white tabular-nums break-words">{value}</p>
+      {detail && <p className="text-xs text-slate-400 break-words">{detail}</p>}
     </div>
     <div className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/5 ${tone}`}>
       <Icon size={20} aria-hidden="true" />
