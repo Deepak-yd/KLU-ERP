@@ -50,15 +50,15 @@ test('Workflows is admin-only regardless of package permissions',()=>{
 test('navbar eliminates duplicate destinations but preserves distinct workflow tabs',()=>{
  const groups=[{group:'Core',items:[{path:'/portal/dashboard',label:'Dashboard'},{path:'/portal/analytics',label:'Duplicate analytics'}]},{group:'Finance',items:[{path:'/portal/finance/fees?tab=quickpay&head=TUITION',label:'Pay tuition'},{path:'/portal/finance/fees?head=HOSTEL&tab=quickpay',label:'Pay hostel'},{path:'/portal/finance/fees?tab=receipts',label:'Receipts'},{path:'/portal/finance/fees?verify=1&tab=receipts',label:'Verify receipts'},{path:'/portal/finance/fees?tab=structure',label:'Fee structure'}]},{group:'LMS',items:[{path:'/portal/lms/student/courses',label:'Materials'},{path:'/portal/lms/student/courses?type=handouts',label:'Handouts'},{path:'/portal/lms/student/assignments',label:'Assignments'}]}];
  const filtered=filterRoleMenu(groups,profile('STUDENT'));
- assert.deepEqual(filtered.flatMap(g=>g.items.map(i=>i.label)),['Dashboard','Pay tuition','Receipts','Fee structure','Materials','Assignments']);
+ assert.deepEqual(filtered.flatMap(g=>g.items.map(i=>i.label)),['Pay tuition','Receipts','Fee structure','Materials','Assignments']);
 });
 
 test('a selected admissions tab highlights exactly one destination, with default and query alias handling',()=>{
- const menu=[{group:'Admissions',items:[{label:'Admissions Desk',path:'/portal/admissions?tab=dashboard',subItems:[{path:'/portal/admissions?tab=dashboard'},{path:'/portal/admissions?tab=verification'}]},{path:'/portal/admissions?tab=payments'},{path:'/portal/admissions?tab=enrollment'}]}];
+ const menu=[{group:'Admissions',items:[{label:'Admissions Desk',path:'/portal/admissions?tab=new',subItems:[{path:'/portal/admissions?tab=new'},{path:'/portal/admissions?tab=verification'}]},{path:'/portal/admissions?tab=payments'},{path:'/portal/admissions?tab=enrollment'}]}];
  assert.equal(activeNavigationDestination(menu,'/portal/admissions?tab=payments'),'/portal/admissions?tab=payments');
  assert.equal(activeNavigationDestination(menu,'/portal/admissions?tab=enrollment'),'/portal/admissions?tab=enrollment');
  assert.equal(activeNavigationDestination(menu,'/portal/admissions?tab=verification'),'/portal/admissions?tab=verification');
- assert.equal(activeNavigationDestination(menu,'/portal/admissions'),'/portal/admissions?tab=dashboard');
+ assert.equal(activeNavigationDestination(menu,'/portal/admissions'),'/portal/admissions?tab=new');
  assert.equal(activeNavigationDestination(menu,'/portal/admissions?tab=unknown'),null);
 });
 
@@ -91,3 +91,10 @@ test('Messaging routes only expose campus communication to students and faculty'
  }
  assert.equal(routeAllowed('/portal/messages',null),false);
 });
+
+ test('all roles cannot access a removed dashboard or discover it in navigation',()=>{
+   for(const role of ['ADMIN','ADMISSION','FACULTY','WARDEN','STUDENT']){
+     for(const path of ['/portal/dashboard','/portal/analytics','/portal/admin/dashboard','/portal/admissions?tab=dashboard']) assert.equal(routeAllowed(path,profile(role)),false,role+' '+path);
+     assert.equal(routeAllowed('/portal/overview',profile(role)),true);
+   }
+ });
