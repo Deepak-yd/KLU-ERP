@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, CreditCard, Lock, RefreshCw } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
@@ -11,43 +11,72 @@ import SemesterCourseCatalog from '../../components/academic/SemesterCourseCatal
 const AcademicRegistrationPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const mode = searchParams.get('tab') || 'Regular Course Registration';
-  const [semester, setSemester] = useState(() => searchParams.get('semester') || '');
-  const [workspace, setWorkspace] = useState(null);
+  const requestedSemester = searchParams.get('semester') || '';
+  const selectionKey = requestedSemester + '|' + mode;
+  const selectionRef = useRef(selectionKey);
+  selectionRef.current = selectionKey;
+  const requestId = useRef(0);
+  const [loadedWorkspace, setLoadedWorkspace] = useState(null);
+  const [loadedKey, setLoadedKey] = useState(null);
+  const workspace = loadedKey === selectionKey ? loadedWorkspace : null;
+  const semester = workspace?.semester || requestedSemester;
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState(null);
   const [savingRegistration, setSavingRegistration] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const actionBusy = busyKey !== null || savingRegistration;
 
   const loadWorkspace = useCallback(async () => {
+    if (selectionRef.current !== selectionKey) return;
+    const request = ++requestId.current;
+    setLoading(true);
     setError('');
     try {
-      const params = new URLSearchParams({ semester, mode });
+      const params = new URLSearchParams({ semester: requestedSemester, mode });
       const data = await apiFetch(`/api/academic/registrations/workspace?${params.toString()}`);
-      setWorkspace(data);
-      if (!semester && data.semester) setSemester(data.semester);
+      if (request === requestId.current && selectionRef.current === selectionKey) {
+        setLoadedWorkspace(data);
+        setLoadedKey(selectionKey);
+      }
     } catch (err) {
-      setError(err.message || 'Unable to load semester course registration.');
+      if (request === requestId.current && selectionRef.current === selectionKey) {
+        setLoadedWorkspace(null);
+        setLoadedKey(selectionKey);
+        setError(err.message || 'Unable to load semester course registration.');
+      }
     } finally {
-      setLoading(false);
+      if (request === requestId.current && selectionRef.current === selectionKey) setLoading(false);
     }
-  }, [semester, mode]);
+  }, [requestedSemester, mode, selectionKey]);
 
   useEffect(() => {
+    setMessage('');
     loadWorkspace();
+    return () => { requestId.current++; };
   }, [loadWorkspace]);
 
-  const handleModeChange = (nextMode) => {
+  const setSemester = (nextSemester) => {
+    if (actionBusy) return;
     const next = new URLSearchParams(searchParams);
+    next.set('semester', nextSemester);
+    setSearchParams(next, { replace: true });
+  };
+
+  const handleModeChange = (nextMode) => {
+    if (actionBusy) return;
+    const next = new URLSearchParams(searchParams);
+    if (semester) next.set('semester', semester);
     next.set('tab', nextMode);
     setSearchParams(next, { replace: true });
   };
 
   const handleRegisterCourse = async (course, chosenSection) => {
+    if (actionBusy || !workspace?.canModify || !chosenSection?.sectionCode) return;
     setMessage('');
     setError('');
     setBusyKey(course.courseCode);
-    const secCode = chosenSection?.sectionCode || 'S11';
+    const secCode = chosenSection.sectionCode;
     try {
       await apiFetch('/api/academic/registrations', {
         method: 'POST',
@@ -75,6 +104,7 @@ const AcademicRegistrationPage = () => {
   };
 
   const handleDropCourse = async (reg) => {
+    if (actionBusy || !workspace?.canModify || reg.status !== 'DRAFT') return;
     setMessage('');
     setError('');
     setBusyKey(reg.id);
@@ -90,6 +120,7 @@ const AcademicRegistrationPage = () => {
   };
 
   const handleSaveRegistration = async () => {
+    if (actionBusy || !workspace?.canSave) return;
     setMessage('');
     setError('');
     setSavingRegistration(true);
@@ -98,8 +129,12 @@ const AcademicRegistrationPage = () => {
         method: 'POST',
         body: JSON.stringify({ semester }),
       });
-      setWorkspace(updated);
-      setMessage(`Registration submitted for ${semester}. Await faculty advisor approval.`);
+      if (selectionRef.current !== selectionKey) return;
+      const pending = updated?.registrations?.some(r => r.status === 'SUBMITTED');
+      setMessage(pending
+        ? `Registration submitted for ${semester}. Await faculty advisor approval.`
+        : `Registration for ${semester} is confirmed and locked.`);
+      await loadWorkspace();
     } catch (err) {
       setError(err.message || 'Failed to save semester registration.');
     } finally {
@@ -111,6 +146,7 @@ const AcademicRegistrationPage = () => {
   const contentVisible = Boolean(workspace?.contentVisible);
   const registrationSaved = Boolean(workspace?.registrationSaved);
   const reviewPending = workspace?.registrations?.some(r=>r.status==='SUBMITTED');
+  const lockReasons = workspace?.lockReasons || [];
   const dueInr = workspace?.outstandingFeeDue ?? 0;
 
   return (
@@ -127,12 +163,13 @@ const AcademicRegistrationPage = () => {
               ? 'Submitted. Faculty approval is pending.'
               : registrationSaved
               ? `Registration for ${semester} is confirmed. View your timetable.`
-              : 'Faculty must verify your fees before registration opens.'
+              : lockReasons[0] || 'Registration is not currently open.'
         }
         actions={
           <button
             type="button"
             onClick={loadWorkspace}
+            disabled={loading || actionBusy}
             className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-3.5 py-2 text-xs font-black uppercase tracking-wider text-slate-200"
           >
             <RefreshCw size={14} /> Refresh
@@ -151,10 +188,14 @@ const AcademicRegistrationPage = () => {
         </div>
       )}
 
-      {loading && !workspace ? (
+      {loading || (!workspace && loadedKey !== selectionKey) ? (
         <div className="space-y-5 animate-pulse">
           <div className="h-44 rounded-2xl border border-white/10 bg-white/[0.04]" />
         </div>
+      ) : !workspace ? (
+        <Card className="border-white/10 bg-white/[0.03] p-8 text-center">
+          <p className="text-sm text-slate-300">Unable to load course registration. Use Refresh to try again.</p>
+        </Card>
       ) : !contentVisible ? (
         <Card className={`${registrationSaved ? 'border-emerald-500/35' : 'border-amber-500/30'} bg-white/[0.03] p-8 sm:p-10 max-w-2xl mx-auto text-center space-y-6`}>
           <div className={`mx-auto flex h-16 w-16 items-center justify-center rounded-3xl border ${
@@ -167,12 +208,12 @@ const AcademicRegistrationPage = () => {
 
           <div className="space-y-2">
             <p className={`text-[10px] font-black uppercase tracking-[0.25em] ${registrationSaved ? 'text-emerald-400' : 'text-red-400'}`}>
-              {reviewPending ? 'Awaiting Faculty Approval' : registrationSaved ? 'Saved & Locked in ERP' : 'Faculty Fee Verification Required'}
+              {reviewPending ? 'Awaiting Faculty Approval' : registrationSaved ? 'Saved & Locked in ERP' : 'Registration unavailable'}
             </p>
             <h2 className="text-xl sm:text-2xl font-black text-white">
               {registrationSaved
                 ? reviewPending ? `Registration submitted (${semester})` : `Course Registration Locked (${semester})`
-                : 'Contact Faculty for Fee Verification'}
+                : semester ? 'Course Registration Locked' : 'No academic term configured'}
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-lg mx-auto">
               {registrationSaved ? (
@@ -182,17 +223,27 @@ const AcademicRegistrationPage = () => {
                 </>
               ) : (
                 <>
-                  Course registration content, section selection, and timetable slots will only appear after you clear all fee dues and your Faculty Advisor grants registration access for <strong className="text-white">{semester}</strong>.
+                  Registration for <strong className="text-white">{semester || 'the upcoming term'}</strong> can open only when the university window is open, finance clearance is complete, and your Faculty Advisor has granted access.
                 </>
               )}
             </p>
           </div>
 
+          {lockReasons.length > 0 && <ul aria-label="Registration status" className="list-disc rounded-xl border border-white/10 px-5 py-3 text-left text-xs text-slate-300 space-y-1">{lockReasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}
+          {workspace.registrations?.length > 0 && (
+            <div className="text-left rounded-xl border border-white/10 p-4">
+              <h3 className="font-bold text-sm text-white">Your existing course selections · {workspace.totalCredits} credits</h3>
+              <ul className="mt-2 divide-y divide-white/5">
+                {workspace.registrations.map(reg => <li key={reg.id} className="py-2 text-xs flex flex-wrap items-center justify-between gap-2"><span>{reg.courseCode} — {reg.courseName || reg.courseCode} · Section {reg.sectionCode}</span><span className="rounded-lg bg-white/10 px-2 py-1 font-bold">{reg.status}</span></li>)}
+              </ul>
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-center gap-3">
             <label className="flex items-center gap-2 text-xs">
               <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Semester:</span>
               <select
                 value={semester}
+                disabled={!semesters.length || actionBusy}
                 onChange={(e) => setSemester(e.target.value)}
                 className="rounded-xl border border-white/15 bg-black/40 px-3.5 py-2 text-xs font-bold text-white outline-none focus:border-red-500"
               >
@@ -230,7 +281,7 @@ const AcademicRegistrationPage = () => {
                 <p className="mt-0.5 text-[11px] text-slate-400">
                   {dueInr > 0
                     ? 'Clear all pending dues first via Razorpay before contacting Faculty.'
-                    : 'Dues cleared. Contact your Faculty Advisor (Student Information -> Student Fee Verification).'}
+                    : 'No outstanding dues. Check the registration status above for any remaining requirements.'}
                 </p>
               </div>
               {dueInr > 0 && (
@@ -251,6 +302,7 @@ const AcademicRegistrationPage = () => {
             semester={semester}
             mode={mode}
             savingRegistration={savingRegistration}
+            actionBusy={actionBusy}
             onChangeSemester={setSemester}
             onChangeMode={handleModeChange}
             onSaveRegistration={handleSaveRegistration}
@@ -260,7 +312,7 @@ const AcademicRegistrationPage = () => {
             semester={semester}
             slots={workspace?.timetableSlots || []}
             registrations={workspace?.registrations || []}
-            canModify={Boolean(workspace?.canModify)}
+            canModify={Boolean(workspace?.canModify) && !actionBusy}
             busyId={busyKey}
             onDropCourse={handleDropCourse}
           />
@@ -314,7 +366,7 @@ const AcademicRegistrationPage = () => {
               mode={mode}
               offerings={workspace?.offerings || []}
               registrations={workspace?.registrations || []}
-              canRegister={Boolean(workspace?.canModify)}
+              canRegister={Boolean(workspace?.canModify) && !actionBusy}
               busyCode={busyKey}
               onRegister={handleRegisterCourse}
               onDrop={handleDropCourse}

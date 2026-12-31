@@ -97,7 +97,7 @@ const ExamSectionPage = () => {
             <span>Online Examination Portal</span>
           </div>
           <p className="text-xs text-slate-400">
-            Open published online course assessments. Only enrolled students can submit during the scheduled window.
+            Open scheduled assessments. Enrolled students enter protected exams in fullscreen after the camera, microphone and consent checks; the server enforces the exam window and saves answers.
           </p>
           <Link to="/portal/klerp/quiz" className="inline-block rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white">Open Available Assessments</Link>
         </div>
