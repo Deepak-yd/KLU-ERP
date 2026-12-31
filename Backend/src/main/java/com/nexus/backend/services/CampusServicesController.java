@@ -39,6 +39,9 @@ public class CampusServicesController {
     private final PermissionMatrixService permissionService;
     private final EventBusService eventBusService;
 
+    @Autowired
+    private com.nexus.backend.rbac.AuditService auditService;
+
     @Autowired(required = false)
     private NoDueClearanceRepository noDueRepository;
 
@@ -114,9 +117,38 @@ public class CampusServicesController {
         if (actor.getRole() == Role.STUDENT) {
             return List.of(HostelResidentView.from(actor));
         }
+        requireHostelManager(actor);
         return userRepository.findByRole(Role.STUDENT).stream()
+                .filter(student -> HostelScope.managesResident(actor, student))
                 .map(HostelResidentView::from)
                 .toList();
+    }
+
+    @PutMapping("/hostel/residents/{id}/room")
+    @PreAuthorize("hasAnyRole('ADMIN','WARDEN')")
+    @RequirePermission(module = ErpModule.HOSTEL, action = PermissionAction.EDIT)
+    @Transactional
+    public HostelResidentView updateRoom(@PathVariable Long id, @RequestBody RoomUpdate request, @AuthenticationPrincipal UserDetails principal) {
+        User actor = userRepository.findByUsername(principal.getUsername()).orElseThrow();
+        User student = userRepository.lockById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Resident not found."));
+        if (!HostelScope.managesResident(actor, student)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Resident is outside your assigned hostel.");
+        if (!student.isActive()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Inactive student cannot be allotted a room.");
+        if (!HostelScope.assigned(request.roomNumber()) || request.roomNumber().trim().length() > 40 || request.reason() == null || request.reason().isBlank() || request.reason().length() > 500)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Room number and reason are required.");
+        if (!java.util.Objects.equals(student.getRoomNumber(), request.previousRoom())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Room changed; refresh the resident list.");
+        String oldRoom = student.getRoomNumber();
+        student.setRoomNumber(request.roomNumber().trim());
+        userRepository.save(student);
+        auditService.record(actor.getUsername(), actor.getRole().name(), ErpModule.HOSTEL, "User", String.valueOf(id), "ROOM_ALLOCATION", "INFO", request.reason(), oldRoom, student.getRoomNumber());
+        return HostelResidentView.from(student);
+    }
+
+    private static void requireHostelManager(User actor) {
+        if (actor.getRole() != Role.ADMIN && actor.getRole() != Role.WARDEN) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Hostel management is restricted.");
+    }
+
+    private boolean canManagePass(User actor, HostelGatePass pass) {
+        return HostelScope.managesPass(actor,pass,userRepository);
     }
 
     @GetMapping("/hostel/my-room-info")
@@ -152,7 +184,8 @@ public class CampusServicesController {
         if (user.getRole() == Role.STUDENT) {
             return gatePassRepository.findByStudentUsernameOrderByOutTimeDesc(user.getUsername());
         }
-        return gatePassRepository.findAll();
+        requireHostelManager(user);
+        return gatePassRepository.findAll().stream().filter(pass -> canManagePass(user, pass)).toList();
     }
 
     @PostMapping("/hostel/gate-passes")
@@ -162,11 +195,13 @@ public class CampusServicesController {
         User student = userRepository.findByUsername(userDetails.getUsername()).orElseThrow();
         if (student.getRole() != Role.STUDENT) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a student can request their own gate pass.");
         if (request.hostelBlock() == null || request.hostelBlock().isBlank() || request.roomNo() == null || request.roomNo().isBlank() || request.reason() == null || request.reason().isBlank() || request.reason().length() > 500) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Hostel, room and reason are required.");
+        if (!HostelScope.assigned(student.getHostelBlock()) || !HostelScope.assigned(student.getRoomNumber())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Hostel room must be allotted before requesting an out-pass.");
+        if (!HostelScope.matches(student.getHostelBlock(), request.hostelBlock()) || !HostelScope.matches(student.getRoomNumber(), request.roomNo())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use your currently allocated hostel and room.");
         if (request.outTime() == null || request.expectedReturn() == null || !request.expectedReturn().isAfter(request.outTime()) || request.outTime().isBefore(LocalDateTime.now(java.time.ZoneId.of("Asia/Kolkata")))) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select a future departure and later return time.");
         return gatePassRepository.save(HostelGatePass.builder()
                 .studentUsername(userDetails.getUsername())
-                .hostelBlock(request.hostelBlock())
-                .roomNo(request.roomNo())
+                .hostelBlock(student.getHostelBlock())
+                .roomNo(student.getRoomNumber())
                 .reason(request.reason())
                 .outTime(request.outTime() == null ? LocalDateTime.now().plusHours(1) : request.outTime())
                 .expectedReturn(request.expectedReturn() == null ? LocalDateTime.now().plusDays(1) : request.expectedReturn())
@@ -182,6 +217,8 @@ public class CampusServicesController {
         var actor = userRepository.findByUsername(userDetails.getUsername()).orElseThrow();
         HostelGatePass pass = gatePassRepository.lockById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Gate pass not found."));
+        requireHostelManager(actor);
+        if (!canManagePass(actor,pass)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Gate pass is outside your assigned hostel.");
         requireStatus(pass.getStatus(), "REQUESTED", "Gate pass has already been reviewed.");
         pass.setStatus("WARDEN_APPROVED");
         pass.setWardenApprovedBy(actor.getUsername());
@@ -199,6 +236,8 @@ public class CampusServicesController {
         var actor = userRepository.findByUsername(userDetails.getUsername()).orElseThrow();
         HostelGatePass pass = gatePassRepository.lockById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Gate pass not found."));
+        requireHostelManager(actor);
+        if (!canManagePass(actor,pass)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Gate pass is outside your assigned hostel.");
         requireStatus(pass.getStatus(), "REQUESTED", "Gate pass has already been reviewed.");
         pass.setStatus("REJECTED");
         pass.setQrCode(null);
@@ -210,8 +249,11 @@ public class CampusServicesController {
     @PreAuthorize("isAuthenticated()")
     @RequirePermission(module = ErpModule.HOSTEL, action = PermissionAction.DELETE)
     @Transactional
-    public void deleteGatePass(@PathVariable Long id) {
+    public void deleteGatePass(@PathVariable Long id, @AuthenticationPrincipal UserDetails principal) {
+        User actor = userRepository.findByUsername(principal.getUsername()).orElseThrow();
+        requireHostelManager(actor);
         HostelGatePass pass = gatePassRepository.lockById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Gate pass not found."));
+        if (!canManagePass(actor,pass)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Gate pass is outside your assigned hostel.");
         requireStatus(pass.getStatus(), "REQUESTED", "Reviewed gate passes must be retained for audit.");
         gatePassRepository.delete(pass);
     }
@@ -267,6 +309,7 @@ public class CampusServicesController {
     @RequirePermission(module = ErpModule.INFRASTRUCTURE, action = PermissionAction.VIEW)
     public List<MaintenanceTicket> listTickets(@AuthenticationPrincipal UserDetails principal) {
         User actor = userRepository.findByUsername(principal.getUsername()).orElseThrow();
+        if (actor.getRole() == Role.WARDEN) return ticketRepository.findAll().stream().filter(ticket -> managesHostelTicket(actor,ticket)).toList();
         return permissionService.hasPermission(actor, ErpModule.INFRASTRUCTURE, PermissionAction.APPROVE) || permissionService.hasPermission(actor, ErpModule.INFRASTRUCTURE, PermissionAction.EDIT) ? ticketRepository.findAll() : ticketRepository.findByRaisedBy(actor.getUsername());
     }
 
@@ -275,9 +318,15 @@ public class CampusServicesController {
     @RequirePermission(module = ErpModule.INFRASTRUCTURE, action = PermissionAction.CREATE)
     public MaintenanceTicket raiseTicket(@RequestBody TicketRequest request, @AuthenticationPrincipal UserDetails userDetails) {
         if (request.location() == null || request.location().isBlank() || request.location().length() > 255 || request.issue() == null || request.issue().isBlank() || request.issue().length() > 500 || (request.priority() != null && !List.of("LOW", "MEDIUM", "HIGH").contains(request.priority()))) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Location, issue and a valid priority are required.");
+        User actor=userRepository.findByUsername(userDetails.getUsername()).orElseThrow();
+        String location=request.location();
+        if (actor.getRole()==Role.STUDENT && HostelScope.matches(location,"Hostel Block")) {
+            if (!HostelScope.assigned(actor.getHostelBlock())) throw new ResponseStatusException(HttpStatus.CONFLICT,"You have no assigned hostel block.");
+            location=actor.getHostelBlock();
+        }
         return ticketRepository.save(MaintenanceTicket.builder()
                 .raisedBy(userDetails.getUsername())
-                .location(request.location())
+                .location(location)
                 .issue(request.issue())
                 .priority(request.priority() == null ? "MEDIUM" : request.priority())
                 .status("OPEN")
@@ -296,12 +345,17 @@ public class CampusServicesController {
         }
         MaintenanceTicket ticket = ticketRepository.lockById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found."));
+        if (actor.getRole() == Role.WARDEN && !managesHostelTicket(actor,ticket)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Ticket is outside your assigned hostel.");
         if (!List.of("OPEN", "ASSIGNED").contains(ticket.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Ticket is already resolved or closed.");
         ticket.setStatus("RESOLVED");
         ticket.setAssignedTo(userDetails.getUsername());
         return ticketRepository.save(ticket);
     }
 
+    private boolean managesHostelTicket(User actor, MaintenanceTicket ticket) {
+        return HostelScope.managesTicket(actor,ticket,userRepository);
+    }
+    public record RoomUpdate(String roomNumber, String previousRoom, String reason) {}
     private static void requireStatus(String actual, String expected, String message) {
         if (!expected.equals(actual)) throw new ResponseStatusException(HttpStatus.CONFLICT, message);
     }
