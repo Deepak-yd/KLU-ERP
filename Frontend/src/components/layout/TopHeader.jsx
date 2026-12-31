@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, Menu, Moon, Palette, Search, Sun, X } from 'lucide-react';
+import { Check, Menu, MessageSquare, Moon, Palette, Search, Sun, X } from 'lucide-react';
 import { ACCENT_OPTIONS, useTheme } from '../../context/ThemeContext.jsx';
 import NotificationPopover from './NotificationPopover.jsx';
 import logo from '../../picture/logo.png';
@@ -20,6 +20,8 @@ const TopHeader = ({
   const [isAppearanceOpen, setIsAppearanceOpen] = useState(false);
   const searchInputRef = useRef(null);
   const navigate = useNavigate();
+  const location = useLocation();
+  const canMessage = activeMenu.some(g => g.items.some(i => i.path === '/portal/messages'));
   const { isDarkMode, setIsDarkMode, accentColor, setAccentColor } = useTheme();
 
   useEffect(() => {
@@ -170,6 +172,13 @@ const TopHeader = ({
               )}
             </AnimatePresence>
           </div>
+          {canMessage && <button
+            type="button"
+            aria-label="Open Messages"
+            title="Messages"
+            onClick={() => navigate('/portal/messages')}
+            className={`p-3 rounded-2xl border transition-colors ${location.pathname==='/portal/messages'?'bg-red-600/20 border-red-500/40 text-red-400':'bg-white/5 border-white/10 text-slate-400 hover:bg-white/10 hover:text-white'}`}
+          ><MessageSquare size={18}/></button>}
           <NotificationPopover />
           <div className="hidden sm:block text-right">
             <p className="text-xs font-bold text-white leading-none">{user.name || user.username}</p>
