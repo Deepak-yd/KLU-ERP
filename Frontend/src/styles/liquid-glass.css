@@ -704,8 +704,8 @@ html[data-theme='light'] .portal-root [role='dialog'][aria-label='Camera'] butto
    The ERP, landing and registration keep their current layout and functionality
    but use calm, opaque surfaces. The ambient background is just decoration. */
 #root:not(:has(.login-card-polish)) :is(.glass,.glass-morphism,.glossy-panel,.liquid-glass-card,.spatial-surface,[class*='backdrop-blur'],[class*='backdrop-saturate']) {
-  backdrop-filter:none !important;
   -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
 }
 #root:not(:has(.login-card-polish)) :is(.glass,.glass-morphism,.glossy-panel,.liquid-glass-card,.spatial-surface) {
   background:#1b2432;
@@ -739,8 +739,8 @@ html[data-theme='light'] .portal-root [role='dialog'][aria-label='Camera'] butto
   background:#151d2a !important;
   border:1px solid #2b3645;
   box-shadow:0 8px 26px rgb(0 0 0/.18);
-  backdrop-filter:none !important;
   -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
 }
 .portal-root .portal-header,
 .portal-root .erp-glass-header {
@@ -758,8 +758,8 @@ html[data-theme='light'] .portal-root [role='dialog'][aria-label='Camera'] butto
   background:#1d2837 !important;
   border-color:#354152;
   box-shadow:0 4px 14px rgb(0 0 0/.12);
-  backdrop-filter:none !important;
   -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
 }
 .portal-root .liquid-glass-card:hover { transform:none; border-color:#4b596c; box-shadow:0 5px 15px rgb(0 0 0/.15); }
 .portal-root :is(button,a).bg-red-600,
@@ -784,8 +784,8 @@ html[data-accent] .portal-root :is(button,a).bg-red-600 {
 .portal-root .erp-header-search-content,
 .portal-root .erp-appearance-dialog,
 .portal-root .portal-header [role='dialog'] {
-  backdrop-filter:none !important;
   -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
   box-shadow:0 9px 26px rgb(0 0 0/.24);
 }
 .portal-root .erp-header-search-content { box-shadow:none; }
@@ -796,13 +796,13 @@ html[data-accent] .portal-root :is(button,a).bg-red-600 {
   background:#111722 !important;
   box-shadow:0 3px 12px rgb(0 0 0/.19);
   border-bottom-color:#303743;
-  backdrop-filter:none !important;
   -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
 }
 .spatial-scene.dark:not(.portal-root):not(.login-polish) [class*='backdrop-blur'] {
   background-color:#18212d;
-  backdrop-filter:none !important;
   -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
   box-shadow:0 5px 18px rgb(0 0 0/.24);
 }
 #root:not(:has(.login-card-polish)) .login-polish .glass {
@@ -856,4 +856,66 @@ html[data-theme='light'] .portal-root .erp-header-icon[aria-current='page'],
 html[data-theme='light'] .portal-root .erp-header-icon[aria-expanded='true'] { background-color:#d9c9c8; }
 @media (max-width:1023px) {
   .portal-root .erp-header-search-content { background:var(--header-popover); box-shadow:0 8px 22px rgb(0 0 0/.16); }
+}
+
+/* Information cards size to their own content instead of inheriting the tallest
+   neighbour. This deliberately targets card grids, not arbitrary grid layouts,
+   media previews, conversations, quiz screens, tables or scroll containers. */
+.portal-root main .grid:has(> :is(.liquid-glass-card,.spatial-surface)),
+.portal-root main .grid:has(> a > :is(.liquid-glass-card,.spatial-surface)),
+.portal-root main .grid:has(> :is(div,section,article)[class*='rounded'][class*='border'][class*='bg-white/']) {
+  align-items:start;
+  grid-auto-rows:auto;
+}
+.portal-root main .grid > :is(.liquid-glass-card,.spatial-surface),
+.portal-root main .grid > a:has(> :is(.liquid-glass-card,.spatial-surface)) {
+  min-width:0;
+  align-self:start;
+}
+.portal-root main .grid > :is(.liquid-glass-card,.spatial-surface).h-full,
+.portal-root main .grid > a.h-full:has(> :is(.liquid-glass-card,.spatial-surface)),
+.portal-root main .grid > a > :is(.liquid-glass-card,.spatial-surface).h-full {
+  height:auto;
+}
+.portal-root main .liquid-glass-card.h-full.flex.flex-col {
+  min-height:0;
+  height:auto;
+  justify-content:flex-start;
+}
+.portal-root main .liquid-glass-card[class~='min-h-[138px]'] { min-height:0; }
+.portal-root main .liquid-glass-card.h-full.flex.flex-col > div:last-child > p.truncate {
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.portal-root main .liquid-glass-card .grid:has(> a[class*='rounded'][class*='border']) { align-items:start; }
+/* An empty chart needs only its message; populated plots keep the explicit
+   310px render area required by Recharts ResponsiveContainer. */
+.portal-root main .liquid-glass-card [class~='h-[310px]']:has(> [class~='min-h-[220px]']) {
+  height:auto;
+}
+.portal-root main .liquid-glass-card [class~='h-[310px]'] > [class~='min-h-[220px]'] {
+  height:auto;
+  min-height:0;
+  padding-top:1rem;
+  padding-bottom:1rem;
+}
+
+/* Keep a real, compiled optical filter on the sign-in page. Declaration order
+   matters because the stylesheet optimizer otherwise drops the standard form. */
+.login-polish:has(.login-card-polish) :is(.login-card-polish,.login-logo-panel) {
+  -webkit-backdrop-filter:blur(20px) saturate(150%);
+  backdrop-filter:blur(20px) saturate(150%);
+}
+@supports (backdrop-filter:url("#klu-glass-lens")) {
+  @media (min-width:1024px) and (prefers-reduced-motion:no-preference) {
+    .login-polish:has(.login-card-polish) .login-card-polish {
+      backdrop-filter:blur(13px) saturate(155%) url("#klu-glass-lens");
+    }
+  }
+}
+@media (prefers-reduced-transparency:reduce), (prefers-contrast:more), (forced-colors:active) {
+  .login-polish:has(.login-card-polish) :is(.login-card-polish,.login-logo-panel) {
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+  }
 }
