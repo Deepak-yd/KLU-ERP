@@ -7,7 +7,7 @@ import logo from '../picture/logo.png';
 import './login-polish.css';
 
 const FLOATING_PILLS = [
-    { label: 'RBAC Secured', icon: Shield, className: 'top-8 left-8', duration: 4.8, delay: 0 },
+    { label: 'Secure Login', icon: Shield, className: 'top-8 left-8', duration: 4.8, delay: 0 },
     { label: 'Campus ERP', icon: Sparkles, className: 'bottom-8 right-8', duration: 5.4, delay: 0.6 },
 ];
 
@@ -38,7 +38,7 @@ const Login = () => {
                         <Home size={20} />
                     </div>
                     <div className="flex flex-col">
-                        <span className="text-[9px] font-black uppercase tracking-[0.2em] text-slate-800 dark:text-white group-hover:text-white leading-none">System Home</span>
+                        <span className="text-[9px] font-black uppercase tracking-[0.2em] text-slate-800 dark:text-white group-hover:text-white leading-none">Home</span>
                         <span className="text-sm font-black uppercase tracking-tight text-red-600 group-hover:text-white italic">KLU ERP</span>
                     </div>
                 </Link>
@@ -66,7 +66,7 @@ const Login = () => {
                             animate={reduce ? {} : { y: [0, -6, 0], scale: [1, 1.02, 1] }}
                             transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
                             className="w-64 h-64 object-contain drop-shadow-2xl z-10 brightness-110 drop-shadow-[0_0_50px_rgba(255,255,255,0.4)]"
-                            alt="Institutional Focal Node"
+                            alt="KL University logo"
                         />
 
                         {FLOATING_PILLS.map(({ label, icon: Icon, className, duration, delay }) => (
