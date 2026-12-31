@@ -26,6 +26,7 @@ const AcademicTerms = lazy(() => import('./pages/admin/AcademicTerms.jsx'));
 const InstitutionWorkspace = lazy(() => import('./pages/admin/InstitutionWorkspace.jsx'));
 const QuizWorkspace = lazy(() => import('./pages/klerp/QuizWorkspace.jsx'));
 const RbacGovernance = lazy(() => import('./pages/admin/RbacGovernance.jsx'));
+const MessagesPage = lazy(() => import('./pages/common/MessagesPage.jsx'));
 const ServiceRegistryPage = lazy(() => import('./pages/admin/ServiceRegistryPage.jsx'));
 const AdminReports = lazy(() => import('./pages/lms/AdminReports.jsx'));
 import { ThemeProvider } from './context/ThemeContext.jsx';
@@ -122,6 +123,7 @@ function App() {
             <Route path="klerp/quiz" element={<QuizWorkspace />} />
             <Route path="klerp/:moduleKey" element={<KlerpModulePage />} />
             <Route path="profile" element={<Profile />} />
+            <Route path="messages" element={<MessagesPage />} />
             <Route path="student-records" element={<StudentDirectory />} />
             <Route path="student/academic" element={<Navigate to="/portal/lms/courses" replace />} />
             <Route path="student/attendance" element={<StudentAttendance />} />
