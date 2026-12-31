@@ -456,7 +456,7 @@ public class SemesterCourseRegistrationService {
 
         List<CourseRegistration> remaining = registrationRepository
                 .findByStudentUsernameIgnoreCaseAndSemesterIgnoreCaseOrderByCreatedAtDesc(username, semester);
-        student.setActiveCoursesCount((int) remaining.stream().filter(r -> "SAVED".equalsIgnoreCase(r.getStatus())).count());
+        student.setActiveCoursesCount((int) remaining.stream().filter(r -> isSavedStatus(r.getStatus())).count());
         studentRepository.save(student);
 
         // Unlock registrationSaved state and lock accessGranted so Faculty explicitly re-opens registration
@@ -497,7 +497,7 @@ public class SemesterCourseRegistrationService {
 
     @Transactional
     public StudentWorkspaceResponse getStudentWorkspace(User studentUser, String rawSemester, String rawMode) {
-        String semester = normalizeSemester(rawSemester);
+        String semester = normalizeStudentSemester(rawSemester);
         String mode = normalizeMode(rawMode);
 
         Student student = studentRepository.findByUser(studentUser)
@@ -520,6 +520,8 @@ public class SemesterCourseRegistrationService {
         boolean contentVisible = student!=null && demandGenerated && windowOpen && feesCleared && accessGranted && !registrationSaved && !studentUser.isSuspended();
 
         List<String> lockReasons = new ArrayList<>();
+        if (student == null) lockReasons.add("Student profile is not linked. Contact the administration.");
+        if (semester.isBlank()) lockReasons.add("No academic term has been configured by the university.");
         if (!demandGenerated && !registrationSaved) lockReasons.add("Finance has not generated a fee demand for this term.");
         if (!windowOpen && !registrationSaved) lockReasons.add("University registration window is closed.");
         if (studentUser.isSuspended()) {
@@ -531,10 +533,12 @@ public class SemesterCourseRegistrationService {
         if (!accessGranted && !registrationSaved) {
             lockReasons.add("Contact your Faculty Advisor for Fee Verification to open course registration for " + semester + ".");
         }
-        List<CourseRegistration> pendingRows = registrationSaved ? registrationRepository
-            .findByStudentUsernameIgnoreCaseAndSemesterIgnoreCaseOrderByCreatedAtDesc(studentUser.getUsername(),semester)
-            .stream().filter(r -> "SUBMITTED".equals(r.getStatus())).toList() : List.of();
-        if (!pendingRows.isEmpty()) {
+        // A locked window must never expose course offerings, but the student can
+        // still read their own existing selections and approval state.
+        List<CourseRegistration> registrations = semester.isBlank() ? List.of() : registrationRepository
+            .findByStudentUsernameIgnoreCaseAndSemesterIgnoreCaseOrderByCreatedAtDesc(studentUser.getUsername(), semester);
+        boolean pending = registrations.stream().anyMatch(r -> "SUBMITTED".equals(r.getStatus()));
+        if (pending) {
             lockReasons.add("Registration submitted; awaiting faculty advisor approval.");
         } else if (registrationSaved) {
             lockReasons.add("Course registration for " + semester + " has been saved to ERP and locked again. View courses in Time Tables / Courses & Subjects or ask Faculty to deregister & re-open.");
@@ -561,18 +565,16 @@ public class SemesterCourseRegistrationService {
                     accessRow == null ? null : accessRow.getGrantedBy(),
                     accessRow == null ? null : accessRow.getGrantedAt(),
                     lockReasons,
-                    0,
+                    registrations.stream().mapToInt(CourseRegistration::getCredits).sum(),
                     maxCredits(semester),
                     List.of(),
                     List.of(),
-                    pendingRows
+                    registrations
             );
         }
 
         ensureDefaultOfferings();
 
-        List<CourseRegistration> registrations = registrationRepository
-                .findByStudentUsernameIgnoreCaseAndSemesterIgnoreCaseOrderByCreatedAtDesc(studentUser.getUsername(), semester);
         Set<String> registeredCodes = new HashSet<>();
         int totalCredits = 0;
         for (CourseRegistration reg : registrations) {
@@ -781,7 +783,7 @@ public class SemesterCourseRegistrationService {
         SemesterRegistrationAccess accessRow = accessRepository
                 .findByStudentUsernameIgnoreCaseAndSemesterIgnoreCase(studentUser.getUsername(), reg.getSemester())
                 .orElse(null);
-        if ((accessRow != null && accessRow.isRegistrationSaved()) || "SAVED".equalsIgnoreCase(reg.getStatus())) {
+        if ((accessRow != null && accessRow.isRegistrationSaved()) || !"DRAFT".equalsIgnoreCase(reg.getStatus())) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
                     "Saved courses are locked in ERP. Contact your Faculty to deregister this course."
@@ -846,7 +848,9 @@ public class SemesterCourseRegistrationService {
             if (student == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "Student profile is missing.");
             int creditSum = registrations.stream().mapToInt(CourseRegistration::getCredits).sum();
             if (creditSum > maxCredits(semester)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Credit limit exceeded.");
-            for (CourseRegistration reg : registrations.stream().sorted(Comparator.comparing(CourseRegistration::getCourseCode)).toList()) {
+            for (CourseRegistration reg : registrations.stream().filter(r -> !isSavedStatus(r.getStatus())).sorted(Comparator.comparing(CourseRegistration::getCourseCode)).toList()) {
+                if (!"DRAFT".equals(reg.getStatus()))
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,"Registration contains a non-draft selection.");
                 CourseSection sec = sectionRepository.lockSection(semester,reg.getCourseCode(),reg.getSectionCode())
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,"Section no longer available."));
                 if (!sec.isActive() || isBlank(sec.getFacultyUsername()) ||
@@ -857,9 +861,14 @@ public class SemesterCourseRegistrationService {
         }
         LocalDateTime now = LocalDateTime.now();
         if (termService != null) {
+            int submittedCount = 0;
             for (CourseRegistration reg : registrations) {
+                // Previously confirmed selections remain confirmed during a
+                // partial deregistration/re-registration correction.
+                if (isSavedStatus(reg.getStatus())) continue;
                 reg.setStatus("SUBMITTED");
                 registrationRepository.save(reg);
+                submittedCount++;
             }
             accessRow.setRegistrationSaved(true);
             accessRow.setAccessGranted(false);
@@ -867,7 +876,8 @@ public class SemesterCourseRegistrationService {
             accessRepository.save(accessRow);
             auditService.record(studentUser.getUsername(),Role.STUDENT.name(),ErpModule.CURRICULUM,
                 "CourseRegistration",studentUser.getUsername()+":"+semester,"SUBMIT_REGISTRATION","INFO",
-                "Submitted registration for faculty review","DRAFT","SUBMITTED");
+                submittedCount > 0 ? "Submitted registration for faculty review" : "Locked existing confirmed registration",
+                "DRAFT", submittedCount > 0 ? "SUBMITTED" : "CONFIRMED");
             return getStudentWorkspace(studentUser,semester,DEFAULT_MODE);
         }
         for (CourseRegistration reg : registrations) {
@@ -931,14 +941,15 @@ public class SemesterCourseRegistrationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Provide a reason for returning the registration.");
         var access = accessRepository.lockAccess(username,semester)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,"Registration access record missing."));
-        var submitted = registrationRepository.findByStudentUsernameIgnoreCaseAndSemesterIgnoreCaseOrderByCreatedAtDesc(username,semester);
-        if (submitted.isEmpty() || submitted.stream().anyMatch(r -> !"SUBMITTED".equals(r.getStatus())))
+        var all = registrationRepository.findByStudentUsernameIgnoreCaseAndSemesterIgnoreCaseOrderByCreatedAtDesc(username,semester);
+        var submitted = all.stream().filter(r -> "SUBMITTED".equals(r.getStatus())).toList();
+        if (submitted.isEmpty() || all.stream().anyMatch(r -> !"SUBMITTED".equals(r.getStatus()) && !isSavedStatus(r.getStatus())))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"There is no pending registration to review.");
         if (approve) {
             if (student.getUser()==null || student.getUser().isSuspended() || !student.getUser().isActive()
                     || !hasTermDemand(username,semester) || computeOutstandingFeeDue(username,student)>0)
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"Student eligibility or financial clearance changed.");
-            if (submitted.stream().mapToInt(CourseRegistration::getCredits).sum()>term.getMaxCredits())
+            if (all.stream().mapToInt(CourseRegistration::getCredits).sum()>term.getMaxCredits())
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"Credit limit exceeded.");
             for (var reg : submitted.stream().sorted(Comparator.comparing(CourseRegistration::getCourseCode)).toList()) {
                 var sec = sectionRepository.lockSection(semester,reg.getCourseCode(),reg.getSectionCode())
@@ -953,7 +964,7 @@ public class SemesterCourseRegistrationService {
                 registrationRepository.save(reg);
                 syncCourseToErp(student,reg);
             }
-            student.setActiveCoursesCount(submitted.size());
+            student.setActiveCoursesCount((int) all.stream().filter(r -> isSavedStatus(r.getStatus())).count());
             studentRepository.save(student);
             eventBusService.publish(DomainEventType.SEMESTER_REGISTRATION_APPROVED,ErpModule.STUDENT_RECORDS,
                  "TIMETABLE,EXAMINATION,ENROLLMENTS",username,"{\"semester\":\""+semester+"\",\"courseCount\":"+submitted.size()+"}");
@@ -1624,6 +1635,17 @@ public class SemesterCourseRegistrationService {
                 .filter(s -> s.slotCode().equalsIgnoreCase(slotCode.trim()))
                 .findFirst()
                 .orElse(null);
+    }
+
+    // Student entry should open an actual registration window rather than a
+    // newer draft term that may not accept registrations yet.
+    private String normalizeStudentSemester(String raw) {
+        if (!isBlank(raw) || termService == null) return normalizeSemester(raw);
+        var terms = termService.list();
+        LocalDateTime now = LocalDateTime.now();
+        return terms.stream().filter(t -> t.registrationOpen(now))
+            .map(AcademicTerm::getCode).findFirst()
+            .orElseGet(() -> terms.isEmpty() ? "" : terms.get(0).getCode());
     }
 
     private String normalizeSemester(String raw) {
