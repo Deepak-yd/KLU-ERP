@@ -699,3 +699,161 @@ html[data-theme='light'] .portal-root div.bg-slate-900:has(button[aria-label='Cl
 html[data-theme='light'] .portal-root [role='dialog'][aria-label='Record voice message'] .bg-slate-800,
 html[data-theme='light'] .portal-root [role='dialog'][aria-label='Record voice message'] button.bg-slate-700,
 html[data-theme='light'] .portal-root [role='dialog'][aria-label='Camera'] button.bg-slate-700 { background:#c7cfce; color:#1d2939; }
+
+/* User-selected material: authentic liquid glass is exclusive to Login.
+   The ERP, landing and registration keep their current layout and functionality
+   but use calm, opaque surfaces. The ambient background is just decoration. */
+#root:not(:has(.login-card-polish)) :is(.glass,.glass-morphism,.glossy-panel,.liquid-glass-card,.spatial-surface,[class*='backdrop-blur'],[class*='backdrop-saturate']) {
+  backdrop-filter:none !important;
+  -webkit-backdrop-filter:none !important;
+}
+#root:not(:has(.login-card-polish)) :is(.glass,.glass-morphism,.glossy-panel,.liquid-glass-card,.spatial-surface) {
+  background:#1b2432;
+  border-color:#2f3a49;
+  box-shadow:0 6px 20px rgb(0 0 0/.16);
+  transform-style:flat;
+}
+#root:not(:has(.login-card-polish)) :is(.liquid-glass-card,.spatial-surface,.glossy-panel)::before {
+  display:none;
+}
+#root:not(:has(.login-card-polish)) .liquid-glass-card:hover {
+  transform:none;
+  border-color:#465368;
+  box-shadow:0 8px 22px rgb(0 0 0/.15);
+}
+.portal-root.erp-ambient-canvas {
+  background-color:#101621;
+  background-image:none;
+  color:#e5eaf2;
+}
+.portal-root.erp-ambient-canvas::before {
+  opacity:.43;
+  background:radial-gradient(circle,rgb(var(--accent-rgb,239 68 68)/.29),transparent 70%);
+}
+.portal-root.erp-ambient-canvas::after {
+  opacity:.44;
+  background:radial-gradient(circle,rgb(82 112 172/.34),transparent 70%);
+}
+.portal-root .portal-sidebar,
+.portal-root > .relative.z-10 > main {
+  background:#151d2a !important;
+  border:1px solid #2b3645;
+  box-shadow:0 8px 26px rgb(0 0 0/.18);
+  backdrop-filter:none !important;
+  -webkit-backdrop-filter:none !important;
+}
+.portal-root .portal-header,
+.portal-root .erp-glass-header {
+  background:#1a2432 !important;
+  border-bottom-color:#303d4e;
+  box-shadow:none;
+  --header-fg:#e8edf5;
+  --header-muted:#a8b4c7;
+  --header-line:#3a4759;
+  --header-control:#253141;
+  --header-popover:#1b2534;
+}
+.portal-root :is(.liquid-glass-card,.spatial-surface,.glass-morphism,.glossy-panel),
+.portal-root :is(div,section,article):is(.rounded-3xl,.rounded-\[2rem\])[class*='bg-white/'][class*='border']:not(.fixed) {
+  background:#1d2837 !important;
+  border-color:#354152;
+  box-shadow:0 4px 14px rgb(0 0 0/.12);
+  backdrop-filter:none !important;
+  -webkit-backdrop-filter:none !important;
+}
+.portal-root .liquid-glass-card:hover { transform:none; border-color:#4b596c; box-shadow:0 5px 15px rgb(0 0 0/.15); }
+.portal-root :is(button,a).bg-red-600,
+.portal-root .portal-sidebar nav .bg-red-600,
+.portal-root .liquid-crimson-pill {
+  background-image:none !important;
+  box-shadow:none;
+}
+html[data-accent] .portal-root .liquid-crimson-pill,
+html[data-accent] .portal-root :is(button,a).bg-red-600 {
+  background-color:color-mix(in srgb,var(--accent-color,#ef4444),#000 22%) !important;
+}
+.portal-root .portal-header button:where([aria-label]),
+.portal-root .portal-sidebar nav :is(a,button):not(.bg-red-600):not([aria-current='page']):hover,
+.portal-root .erp-header-search-field,
+.portal-root .erp-header-avatar,
+.portal-root .erp-header-icon {
+  background-image:none;
+  box-shadow:none;
+}
+.portal-root .erp-header-search-results,
+.portal-root .erp-header-search-content,
+.portal-root .erp-appearance-dialog,
+.portal-root .portal-header [role='dialog'] {
+  backdrop-filter:none !important;
+  -webkit-backdrop-filter:none !important;
+  box-shadow:0 9px 26px rgb(0 0 0/.24);
+}
+.portal-root .erp-header-search-content { box-shadow:none; }
+.portal-root .erp-header-avatar { background-color:#3a303e; border-color:#605064; }
+.portal-root .erp-header-icon[aria-current='page'],
+.portal-root .erp-header-icon[aria-expanded='true'] { background-color:#403042; }
+.spatial-scene.dark:not(.portal-root):not(.login-polish) > nav.fixed {
+  background:#111722 !important;
+  box-shadow:0 3px 12px rgb(0 0 0/.19);
+  border-bottom-color:#303743;
+  backdrop-filter:none !important;
+  -webkit-backdrop-filter:none !important;
+}
+.spatial-scene.dark:not(.portal-root):not(.login-polish) [class*='backdrop-blur'] {
+  background-color:#18212d;
+  backdrop-filter:none !important;
+  -webkit-backdrop-filter:none !important;
+  box-shadow:0 5px 18px rgb(0 0 0/.24);
+}
+#root:not(:has(.login-card-polish)) .login-polish .glass {
+  background:#1b2432;
+  border-color:#354152;
+  box-shadow:0 6px 20px rgb(0 0 0/.18);
+}
+
+/* Solid light surfaces deliberately avoid intense pure-white glare. */
+html[data-theme='light'] .portal-root.erp-ambient-canvas {
+  background:#cdd2d3;
+  color:#1d2939;
+}
+html[data-theme='light'] .portal-root.erp-ambient-canvas::before {
+  opacity:.46; background:radial-gradient(circle,rgb(var(--accent-rgb,239 68 68)/.17),transparent 70%);
+}
+html[data-theme='light'] .portal-root.erp-ambient-canvas::after {
+  opacity:.46; background:radial-gradient(circle,rgb(75 117 170/.27),transparent 70%);
+}
+html[data-theme='light'] .portal-root .portal-sidebar,
+html[data-theme='light'] .portal-root > .relative.z-10 > main {
+  background:#dce0de !important;
+  border-color:#b9c2c1;
+  box-shadow:0 6px 20px rgb(49 64 75/.13);
+}
+html[data-theme='light'] .portal-root .portal-header,
+html[data-theme='light'] .portal-root .erp-glass-header {
+  background:#d4d9d7 !important;
+  border-bottom-color:#b4bfbe;
+  box-shadow:none;
+  --header-fg:#1d2939;
+  --header-muted:#475569;
+  --header-line:#b3bebe;
+  --header-control:#dfe3df;
+  --header-popover:#e1e4df;
+}
+html[data-theme='light'] #root:not(:has(.login-card-polish)) :is(.glass,.glass-morphism,.glossy-panel,.liquid-glass-card,.spatial-surface) {
+  background:#e4e6e1;
+  border-color:#bcc6c3;
+  box-shadow:0 4px 14px rgb(53 68 84/.09);
+}
+html[data-theme='light'] .portal-root :is(.liquid-glass-card,.spatial-surface,.glass-morphism,.glossy-panel),
+html[data-theme='light'] .portal-root :is(div,section,article):is(.rounded-3xl,.rounded-\[2rem\])[class*='bg-white/'][class*='border']:not(.fixed) {
+  background:#e2e5e0 !important;
+  border-color:#bbc5c2;
+  box-shadow:0 4px 12px rgb(53 68 84/.10);
+}
+html[data-theme='light'] .portal-root .liquid-glass-card:hover { border-color:#9baaa8; box-shadow:0 5px 13px rgb(53 68 84/.14); }
+html[data-theme='light'] .portal-root .erp-header-avatar { background:#d5c9c9; border-color:#bdaaad; color:#283343; }
+html[data-theme='light'] .portal-root .erp-header-icon[aria-current='page'],
+html[data-theme='light'] .portal-root .erp-header-icon[aria-expanded='true'] { background-color:#d9c9c8; }
+@media (max-width:1023px) {
+  .portal-root .erp-header-search-content { background:var(--header-popover); box-shadow:0 8px 22px rgb(0 0 0/.16); }
+}
