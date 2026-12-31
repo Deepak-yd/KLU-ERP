@@ -115,7 +115,8 @@ public class CourseQuizController {
  public ExamState start(@PathVariable Long id,@RequestBody Start r,@AuthenticationPrincipal UserDetails d){
   User u=actor(d);CourseQuiz q=locked(id);eligible(u,q);if(!q.isProtectedExam())throw new ResponseStatusException(HttpStatus.CONFLICT,"This assessment is a standard quiz.");
   if(r==null||!r.consent()||!r.fullscreenReady()||!r.cameraReady()||!r.microphoneReady())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Consent, fullscreen, camera and microphone checks are required.");
-  Instant now=Instant.now();
+  // Normalize to milliseconds so persisted JDBC precision never changes the resumed deadline.
+  Instant now=Instant.now().truncatedTo(ChronoUnit.MILLIS);
   if(now.isBefore(q.getOpensAt()))throw new ResponseStatusException(HttpStatus.CONFLICT,"The scheduled exam has not opened.");
   var existing=attempts.findByQuizIdAndStudentUsernameIgnoreCase(id,u.getUsername());
   if(existing.isPresent())throw new ResponseStatusException(HttpStatus.CONFLICT,"Already submitted.");
