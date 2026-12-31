@@ -77,7 +77,7 @@ const ProfileKlerpExtrasSection = ({ activeTab, klerpTabs }) => {
               <BookOpen size={18} className="text-red-500" />
               <div>
                 <h3 className="text-sm font-black uppercase tracking-widest text-white">Registered Courses ({courses.length})</h3>
-                <p className="text-xs text-slate-400">Courses mapped across semesters in KL ERP.</p>
+                <p className="text-xs text-slate-400">Registered courses by semester.</p>
               </div>
             </div>
           </div>
