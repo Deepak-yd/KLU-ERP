@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ArrowLeft, BookOpen, Camera, Check, ChevronDown, Download, FileText, Image as ImageIcon, MessageCircle, Mic, Paperclip, RefreshCw, Search, Send, Users, Video, X, Square } from 'lucide-react';
 import { apiFetch } from '../../utils/api.js';
 import API_BASE_URL from '../../config.js';
@@ -113,24 +114,39 @@ function CaptureDialog({kind,onClose,onFile}) {
 
 export default function MessagesPage() {
   const {suspended}=useRbac();
+  const [searchParams,setSearchParams]=useSearchParams();const desiredChat=searchParams.get('chat');
   let ownUsername='';try{ownUsername=JSON.parse(localStorage.getItem('user')||'{}').username||''}catch{}
   const [threads,setThreads]=useState([]),[active,setActive]=useState(null),[messages,setMessages]=useState([]),[more,setMore]=useState(false),[loading,setLoading]=useState(true),[chatLoading,setChatLoading]=useState(false);
   const [query,setQuery]=useState(''),[results,setResults]=useState(null),[searchBusy,setSearchBusy]=useState(false),[filter,setFilter]=useState('ALL');
   const [draft,setDraft]=useState(''),[file,setFile]=useState(null),[sending,setSending]=useState(false),[error,setError]=useState(''),[capture,setCapture]=useState(null);
   const [memberPanel,setMemberPanel]=useState(false),[members,setMembers]=useState([]),[memberBusy,setMemberBusy]=useState(false);
-  const activeRef=useRef(null),lastRef=useRef(0),msgEnd=useRef(null),fileInput=useRef(null),listBusy=useRef(false);
+  const activeRef=useRef(null),lastRef=useRef(0),readThroughRef=useRef(0),liveReadRef=useRef(null),msgEnd=useRef(null),fileInput=useRef(null),listBusy=useRef(false);
   const scroll=()=>requestAnimationFrame(()=>msgEnd.current?.scrollIntoView({block:'end',behavior:'instant'}));
   const reload=useCallback(async()=>{
     if(listBusy.current)return;listBusy.current=true;
     try{const data=await apiFetch(api+'/conversations');setThreads(data||[]);
-      setActive(prev=>{if(!prev)return prev;const newer=(data||[]).find(t=>t.id===prev.id);return newer||prev});
+      setActive(prev=>{if(!prev)return prev;const newer=(data||[]).find(t=>t.id===prev.id);return newer|| (prev.kind==='COURSE'?null:prev)});
     }catch(e){setError(safeError(e))}finally{setLoading(false);listBusy.current=false}
   },[]);
   useEffect(()=>{reload();const timer=setInterval(()=>{if(!document.hidden)reload()},18000);return()=>clearInterval(timer)},[reload]);
-  const choose=useCallback((thread)=>{if(activeRef.current!==thread.id){setDraft('');setFile(null);setMemberPanel(false);setActive(thread);setError('')}},[]);
+  const activate=useCallback((thread)=>{if(activeRef.current!==thread.id){setDraft('');setFile(null);setMemberPanel(false);setActive(thread);setError('')}},[]);
+  const choose=useCallback((thread)=>{activate(thread);setSearchParams({chat:thread.id},{replace:true})},[activate,setSearchParams]);
+  useEffect(()=>{if(!desiredChat){setActive(null);setMessages([]);}},[desiredChat]);
   useEffect(()=>{
-    const key=active?.id;if(!key){activeRef.current=null;return;}
-    activeRef.current=key;lastRef.current=0;setMessages([]);setMore(false);setChatLoading(true);let cancelled=false;let busy=false;
+    if(!desiredChat)return;
+    if(active?.id===desiredChat)return;
+    const item=threads.find(t=>t.id===desiredChat);
+    if(item){activate(item);setFilter('ALL');return;}
+    if(!loading){setActive(null);setMessages([]);setError('This conversation is no longer available.');setSearchParams({}, {replace:true});}
+  },[desiredChat,threads,loading,active?.id,activate,setSearchParams]);
+  useEffect(()=>{
+    const onNotices=e=>{const counts=e.detail?.unreadByConversation||{};setThreads(prev=>prev.map(t=>({...t,unreadCount:Number(counts[t.id]||0)})));const key=activeRef.current;if(key&&counts[key])liveReadRef.current?.();const unknown=Object.keys(counts).some(k=>!threads.some(t=>t.id===k));if(unknown||Object.values(counts).some(n=>n>0))reload();};
+    window.addEventListener('erp-chat-notices',onNotices);
+    return()=>window.removeEventListener('erp-chat-notices',onNotices);
+  },[threads,reload]);
+  useEffect(()=>{
+    const key=active?.id;if(!key){activeRef.current=null;liveReadRef.current=null;return;}
+    activeRef.current=key;lastRef.current=0;readThroughRef.current=0;setMessages([]);setMore(false);setChatLoading(true);let cancelled=false;let busy=false;
     const controller=new AbortController();
     async function read(initial=false){
       if(busy||cancelled||(!initial&&document.hidden))return;
@@ -140,11 +156,21 @@ export default function MessagesPage() {
         const rows=data?.messages||[];if(rows.length)lastRef.current=Math.max(lastRef.current,rows[rows.length-1].id);
         if(initial){setMessages(rows);setMore(Boolean(data.hasMore));scroll()}
         else if(rows.length){setMessages(prev=>merge(prev,rows));scroll()}
-      }catch(e){if(!cancelled&&e.name!=='AbortError')setError(safeError(e))}
+        // Mark only through the last message actually loaded in the visible chat.
+        const through=lastRef.current;
+        if(!document.hidden&&through>readThroughRef.current){
+          try{const mark=await apiFetch(api+'/'+key+'/read',{method:'POST',body:JSON.stringify({throughMessageId:through}),signal:controller.signal});
+            if(!cancelled&&activeRef.current===key){readThroughRef.current=through;setThreads(prev=>prev.map(t=>t.id===key?{...t,unreadCount:Number(mark?.unreadCount||0)}:t));window.dispatchEvent(new Event('erp-chat-notices-refresh'));}
+          }catch{/* Read state retries on next history fetch. */}
+        }
+      }catch(e){if(!cancelled&&e.name!=='AbortError'){setError(safeError(e));if(/conversation is not available|Request failed \(403\)/i.test(e.message||'')){setMessages([]);setActive(null);setSearchParams({}, {replace:true});}}}
       finally{busy=false;if(!cancelled)setChatLoading(false)}
     }
+    liveReadRef.current=()=>read(false);
+    const onVisible=()=>{if(!document.hidden)read(false)};
+    document.addEventListener('visibilitychange',onVisible);
     read(true);const t=setInterval(()=>read(false),4500);
-    return()=>{cancelled=true;controller.abort();clearInterval(t)};
+    return()=>{cancelled=true;liveReadRef.current=null;controller.abort();clearInterval(t);document.removeEventListener('visibilitychange',onVisible)};
   },[active?.id]);
   const search=async(e)=>{e.preventDefault();if(!query.trim())return;setSearchBusy(true);setError('');
     try{setResults(await apiFetch(api+'/search?id='+encodeURIComponent(query.trim()))||[])}catch(e){setError(safeError(e))}finally{setSearchBusy(false)}
@@ -177,14 +203,14 @@ export default function MessagesPage() {
         </div>
         <div className="max-h-[65vh] md:max-h-[75vh] overflow-y-auto space-y-0.5 p-2">
           {loading?<p className="p-4 text-sm opacity-60">Loading conversations…</p>:visible.length?visible.map(t=><button key={t.id} type="button" onClick={()=>choose(t)} className={`flex items-center gap-3 w-full min-w-0 text-left p-3 rounded-2xl transition ${active?.id===t.id?'bg-red-500/10 border border-red-500/30':'border border-transparent hover:bg-slate-500/10'}`}>
-            <Avatar thread={t}/><span className="min-w-0 flex-1"><span className="flex items-center gap-2"><span className="font-bold text-sm truncate flex-1">{t.title}</span>{t.lastAt&&<span className="text-[10px] opacity-50 shrink-0">{formatTime(t.lastAt)}</span>}</span><span className="block text-[11px] opacity-60 truncate">{t.subtitle}{t.kind==='COURSE'?` · ${t.memberCount} members`:''}</span><span className="text-xs opacity-70 block truncate mt-1">{t.lastMessage|| (t.kind==='COURSE'?'Course group':'Start a conversation')}</span></span>
+            <Avatar thread={t}/><span className="min-w-0 flex-1"><span className="flex items-center gap-2"><span className="font-bold text-sm truncate flex-1">{t.title}</span>{t.unreadCount>0&&<span aria-label={t.unreadCount+' unread messages'} className="bg-red-600 text-white rounded-full px-1.5 py-0.5 text-[10px] font-bold shrink-0">{t.unreadCount>99?'99+':t.unreadCount}</span>}{t.lastAt&&<span className="text-[10px] opacity-50 shrink-0">{formatTime(t.lastAt)}</span>}</span><span className="block text-[11px] opacity-60 truncate">{t.subtitle}{t.kind==='COURSE'?` · ${t.memberCount} members`:''}</span><span className="text-xs opacity-70 block truncate mt-1">{t.lastMessage|| (t.kind==='COURSE'?'Course group':'Start a conversation')}</span></span>
           </button>):<div className="p-6 text-center text-sm opacity-60">No {filter==='COURSE'?'registered course groups':filter==='DIRECT'?'direct messages':'conversations'} yet.</div>}
         </div>
       </aside>
       {!active?<div className="hidden md:grid place-items-center text-center p-10"><div><MessageCircle size={52} className="mx-auto text-red-500/70 mb-5"/><h2 className="text-xl font-bold">Your campus conversations</h2><p className="mt-2 text-sm opacity-60 max-w-xs">Select a registered course group or search a student or faculty ID to start chatting.</p></div></div>:
       <section className="min-w-0 flex flex-col relative min-h-[66vh]">
         <div className="flex items-center gap-3 p-3 md:p-4 border-b border-slate-500/20">
-          <button type="button" onClick={()=>{setActive(null);setMemberPanel(false)}} className={button+' md:hidden'} aria-label="Back to conversations"><ArrowLeft size={19}/></button>
+          <button type="button" onClick={()=>{setActive(null);setMemberPanel(false);setSearchParams({}, {replace:true})}} className={button+' md:hidden'} aria-label="Back to conversations"><ArrowLeft size={19}/></button>
           <Avatar thread={active}/><div className="flex-1 min-w-0"><h2 className="text-sm md:text-base font-bold truncate">{active.title}</h2><p className="text-[11px] opacity-60 truncate">{active.subtitle}{active.kind==='COURSE'?` · ${active.memberCount} members`:''}</p></div>
           {active.kind==='COURSE'&&<button type="button" onClick={memberPanel?()=>setMemberPanel(false):openMembers} className={button} aria-label="View group members"><Users size={20}/></button>}
         </div>
