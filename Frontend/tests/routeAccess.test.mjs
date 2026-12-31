@@ -84,3 +84,10 @@ test('infrastructure pages require role and permission and have unique active na
  assert.equal(routeAllowed('/portal/student/results?tab=internals',student),true);
  assert.equal(routeAllowed('/portal/student/results?tab=unknown',student),false);
 });
+
+test('Messaging routes only expose campus communication to students and faculty',()=>{
+ for(const role of ['ADMIN','STUDENT','FACULTY','WARDEN','ADMISSION']) {
+  assert.equal(routeAllowed('/portal/messages',{role,permissions:{}}),['STUDENT','FACULTY'].includes(role));
+ }
+ assert.equal(routeAllowed('/portal/messages',null),false);
+});
