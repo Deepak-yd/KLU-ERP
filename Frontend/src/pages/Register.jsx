@@ -12,7 +12,8 @@ const initial = { applicantName:'', email:'', phone:'', department:'', admission
 async function publicRequest(path, body) {
   const response=await fetch(API_BASE_URL+path, {method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},...(body?{body:JSON.stringify(body)}:{})});
   const data=await response.json().catch(()=>null);
-  if(!response.ok)throw new Error(data?.message||'Unable to complete the request. Please try again.');
+  if(!response.ok)throw new Error(data?.message||'Unable to complete the request. The server may be starting; please try again.');
+  if(!data)throw new Error('The ERP server returned an unexpected response. Please try again shortly.');
   return data;
 }
 const Field = ({label,children}) => <label className="block min-w-0 space-y-1.5 text-sm font-semibold text-slate-200">{label}{children}</label>;
