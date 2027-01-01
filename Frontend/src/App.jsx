@@ -7,6 +7,7 @@ import DashboardLayout from './layouts/DashboardLayout.jsx';
 const StudentDirectory = lazy(() => import('./pages/student/StudentDirectory.jsx'));
 const HostelRequestPage = lazy(() => import('./pages/student/HostelRequestPage.jsx'));
 const StudentAttendance = lazy(() => import('./pages/student/Attendance'));
+const StudentDigitalTwin = lazy(() => import('./pages/student/DigitalTwin.jsx'));
 const StudentResults = lazy(() => import('./pages/student/Results.jsx'));
 const AttendanceRosterPage = lazy(() => import('./pages/faculty/AttendanceRosterPage.jsx'));
 const MarksLedgerPage = lazy(() => import('./pages/faculty/MarksLedgerPage.jsx'));
@@ -125,6 +126,7 @@ function App() {
             <Route path="messages" element={<MessagesPage />} />
             <Route path="student-records" element={<StudentDirectory />} />
             <Route path="student/academic" element={<Navigate to="/portal/lms/courses" replace />} />
+            <Route path="student/digital-twin" element={<StudentDigitalTwin />} />
             <Route path="student/attendance" element={<StudentAttendance />} />
             <Route path="student/results" element={<StudentResults />} />
             <Route path="student/hostel" element={<HostelRequestPage />} />
