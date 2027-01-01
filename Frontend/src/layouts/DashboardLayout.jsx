@@ -4,7 +4,7 @@ import {
   GraduationCap, CalendarCheck, FileText, Users, BookOpen, ClipboardList,
   QrCode, Wallet, Building2, UserPlus, Award, Briefcase,
   Compass, CreditCard, FolderKanban, GitPullRequest, HelpCircle, Home,
-  Clock, Landmark, MessageSquare, Package, Bus, CheckSquare, Server, Wrench, User
+  Activity, Clock, Landmark, MessageSquare, Package, Bus, CheckSquare, Server, Wrench, User
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { useRbac } from '../context/RbacContext.jsx';
@@ -135,6 +135,7 @@ const DashboardLayout = () => {
 
     // 3. Academics & Registration — KL ERP Reference Hierarchy (Role & Package Gated)
     const academicItems = [];
+    if (role==='STUDENT' && ['CURRICULUM','ATTENDANCE','EXAMINATION','LMS','STUDENT_SERVICES'].some(m=>hasPerm(m))) academicItems.push({path:'/portal/student/digital-twin',icon:Activity,label:'Student Digital Twin'});
     if (role === "ADMIN" && hasPerm("CURRICULUM", "VIEW")) academicItems.push({ path: "/portal/admin/academic-terms", icon: GraduationCap, label: "Academic Lifecycle" });
     if (hasPerm('STUDENT_RECORDS', 'VIEW') && ['ADMIN','FACULTY'].includes(role)) {
       academicItems.push({
