@@ -10,9 +10,13 @@ export async function apiFetch(path, options = {}) {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...options.headers,
   };
-  const response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
-  const responseText = await response.text();
-  const data = responseText ? JSON.parse(responseText) : null;
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error;
+    throw new Error('Unable to connect to the ERP server. It may be starting; please try again shortly.');
+  }
 
   if (response.status === 401) {
     localStorage.removeItem('token');
@@ -24,9 +28,19 @@ export async function apiFetch(path, options = {}) {
     throw new Error('Session expired. Please sign in again.');
   }
 
+  const responseText = await response.text();
+  let data = null;
+  let invalidJson = false;
+  if (responseText) {
+    try { data = JSON.parse(responseText); } catch { invalidJson = true; }
+  }
   if (!response.ok) {
+    if (response.status >= 502 && response.status <= 504) {
+      throw new Error('The ERP server is temporarily unavailable or waking up. Please try again shortly.');
+    }
     throw new Error(data?.message || `Request failed (${response.status})`);
   }
+  if (invalidJson) throw new Error('The ERP server returned an unexpected response. Please try again shortly.');
 
   return data;
 }
