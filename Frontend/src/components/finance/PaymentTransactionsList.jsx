@@ -17,7 +17,7 @@ const PaymentTransactionsList = ({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 text-sm font-bold text-white">
           <ShieldCheck className="w-4 h-4 text-emerald-400" />
-          Razorpay Payment Transactions &amp; GST Receipts
+          Razorpay Payment Transactions &amp; Records
         </div>
         <span className="text-[11px] font-semibold text-slate-400">{transactions.length} transactions</span>
       </div>
@@ -39,7 +39,7 @@ const PaymentTransactionsList = ({
                     ? 'text-emerald-400'
                     : tx.status === 'REFUNDED'
                       ? 'text-amber-400'
-                      : tx.status === 'CREATED'
+                      : ['CREATED', 'TEST_CAPTURED'].includes(tx.status)
                         ? 'text-sky-400'
                         : 'text-red-400'
                 }`}>
@@ -51,7 +51,7 @@ const PaymentTransactionsList = ({
                     onClick={() => onDownloadReceipt(tx)}
                     className="inline-flex items-center gap-1 rounded bg-white/10 hover:bg-white/20 px-2.5 py-1 text-white font-semibold"
                   >
-                    <Download className="w-3 h-3" /> GST Receipt
+                    <Download className="w-3 h-3" /> Payment Record
                   </button>
                 )}
                 {tx.status === 'CAPTURED' && canApproveRefund && (
