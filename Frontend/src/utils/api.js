@@ -36,7 +36,7 @@ export async function apiFetch(path, options = {}) {
   }
   if (!response.ok) {
     if (response.status >= 502 && response.status <= 504) {
-      throw new Error('The ERP server is temporarily unavailable or waking up. Please try again shortly.');
+      throw new Error(typeof data?.message === 'string' && data.message.trim() ? data.message : 'The ERP server is temporarily unavailable or waking up. Please try again shortly.');
     }
     throw new Error(data?.message || `Request failed (${response.status})`);
   }

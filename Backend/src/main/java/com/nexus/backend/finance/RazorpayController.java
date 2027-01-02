@@ -42,14 +42,15 @@ public class RazorpayController {
         boolean allY = academicYear == null || academicYear.isBlank() || "All Years".equalsIgnoreCase(academicYear.trim());
         boolean allS = semester == null || semester.isBlank() || "All Semesters".equalsIgnoreCase(semester.trim());
         return razorpayService.listTransactions(user).stream()
-                .peek(tx -> {
-                    if (tx.getSemester() == null || tx.getSemester().isBlank()) {
-                        tx.setSemester("2026-27 ODD");
-                    }
-                })
                 .filter(tx -> (allY && allS) || com.nexus.backend.academic.SemesterCourseRegistrationService
                         .matchesYearAndSemester(tx.getSemester(), academicYear, semester))
                 .toList();
+    }
+
+    @GetMapping("/gateway-status")
+    @PreAuthorize("isAuthenticated()")
+    public RazorpayService.GatewayStatus gatewayStatus() {
+        return razorpayService.gatewayStatus();
     }
 
     @PostMapping("/create-order")
@@ -98,9 +99,14 @@ public class RazorpayController {
         String resolvedHead = childSpec != null
                 ? childSpec.label().toUpperCase()
                 : (request.feeHead() == null || request.feeHead().isBlank() ? "OTHER FEES" : request.feeHead().trim().toUpperCase());
+        String providedTerm = request.semester() == null ? "" : request.semester().trim().toUpperCase(java.util.Locale.ROOT);
+        if (!providedTerm.matches("[0-9]{4}-[0-9]{2} (ODD|EVEN|SUMMER)") &&
+                !List.of("ODD", "ODD SEM", "ODD SEMESTER", "EVEN", "EVEN SEM", "EVEN SEMESTER", "SUMMER", "SUMMER TERM").contains(providedTerm)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select an academic semester.");
+        }
         String resolvedSem = SemesterCourseRegistrationService.resolveCanonicalSemester(request.academicYear(), request.semester());
-        if (resolvedSem == null) {
-            resolvedSem = "2026-27 ODD";
+        if (resolvedSem == null || !resolvedSem.matches("[0-9]{4}-[0-9]{2} (ODD|EVEN|SUMMER)")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select a configured academic year and semester.");
         }
         RazorpayService.CreateOrderResult order = razorpayService.createQuickOrder(
                 resolvedHead, payable, resolvedSem, userDetails.getUsername()
@@ -164,8 +170,8 @@ public class RazorpayController {
 
     @PostMapping("/simulate-signature")
     @PreAuthorize("isAuthenticated()")
-    public Map<String, String> simulateDevSignature(@RequestBody SimulateRequest request) {
-        String signature = razorpayService.simulateDevSignature(request.orderId(), request.paymentId());
+    public Map<String, String> simulateDevSignature(@RequestBody SimulateRequest request, @AuthenticationPrincipal UserDetails userDetails) {
+        String signature = razorpayService.simulateDevSignature(request.orderId(), request.paymentId(), userDetails.getUsername());
         return Map.of("razorpaySignature", signature);
     }
 
