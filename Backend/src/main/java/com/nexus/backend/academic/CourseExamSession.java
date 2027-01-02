@@ -14,11 +14,13 @@ public class CourseExamSession {
     @Column(nullable=false) private Instant lastSeen;
     @Column(nullable=false) private String status="IN_PROGRESS";
     @Column(nullable=false,length=1024) private String draftJson;
+    // Separate nullable field keeps deployed legacy MCQ drafts readable without altering their column.
+    @Lob private String extendedDraftJson;
     @Column(nullable=false,length=12000) private String eventsJson="[]";
     @Column(nullable=false) private int violationCount;
     protected CourseExamSession() {}
     public CourseExamSession(Long quizId,String username,Instant startedAt,Instant deadline,String draftJson){
-        this.quizId=quizId;this.studentUsername=username;this.startedAt=startedAt;this.deadline=deadline;this.draftJson=draftJson;this.lastSeen=startedAt;
+        this.quizId=quizId;this.studentUsername=username;this.startedAt=startedAt;this.deadline=deadline;this.draftJson="[]";this.extendedDraftJson=draftJson;this.lastSeen=startedAt;
     }
     public Long getId(){return id;}
     public Long getQuizId(){return quizId;}
@@ -27,7 +29,7 @@ public class CourseExamSession {
     public Instant getDeadline(){return deadline;}
     public Instant getLastSeen(){return lastSeen;} public void setLastSeen(Instant value){lastSeen=value;}
     public String getStatus(){return status;} public void setStatus(String value){status=value;}
-    public String getDraftJson(){return draftJson;} public void setDraftJson(String value){draftJson=value;}
+    public String getDraftJson(){return extendedDraftJson==null?draftJson:extendedDraftJson;} public void setDraftJson(String value){extendedDraftJson=value;}
     public String getEventsJson(){return eventsJson;} public void setEventsJson(String value){eventsJson=value;}
     public int getViolationCount(){return violationCount;} public void incrementViolationCount(){if(violationCount<Integer.MAX_VALUE)violationCount++;}
 }
