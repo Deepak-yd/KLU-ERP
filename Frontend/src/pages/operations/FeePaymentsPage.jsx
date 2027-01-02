@@ -27,7 +27,6 @@ const VALID_FEE_TABS = new Set(['ledger', 'structure', 'quickpay', 'receipts', '
 const FeePaymentsPage = () => {
   const [searchParams] = useSearchParams();
   const activeHead = searchParams.get('head');
-  const activeAmount = searchParams.get('amount');
   const tabParam = searchParams.get('tab');
   const verifyParam = searchParams.get('verify');
 
@@ -43,12 +42,12 @@ const FeePaymentsPage = () => {
   const [fees, setFees] = useState([]);
   const [feeDuesReport, setFeeDuesReport] = useState(null);
   const [statusChecks, setStatusChecks] = useState([]);
-  const [quickPaySeed, setQuickPaySeed] = useState({ head: activeHead || '', amount: activeAmount || '' });
   const [waivers, setWaivers] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [selectedDemands, setSelectedDemands] = useState([]);
   const [loading, setLoading] = useState(true);
   const [preparingOrder, setPreparingOrder] = useState(false);
+  const [gatewayStatus, setGatewayStatus] = useState(null);
   const [checkoutOrders, setCheckoutOrders] = useState([]);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [configuredTerms,setConfiguredTerms]=useState([]);
@@ -59,7 +58,6 @@ const FeePaymentsPage = () => {
     amount: '',
   });
   const [waiverForm, setWaiverForm] = useState({ ledgerId: '', waiverAmount: '', reason: '' });
-  const [payMethod, setPayMethod] = useState('UPI');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -75,14 +73,16 @@ const FeePaymentsPage = () => {
     try {
       const params = new URLSearchParams({ academicYear, semester: semesterTerm });
       const qs = `?${params.toString()}`;
-      const [me, feeData, duesReport, waiverData, txData] = await Promise.all([
+      const [me, feeData, duesReport, waiverData, txData, gateway] = await Promise.all([
         apiFetch('/api/rbac/me').catch(() => null),
         apiFetch(`/api/finance/fees${qs}`).catch(() => []),
         apiFetch('/api/finance/student-fee-dues').catch(() => null),
         apiFetch('/api/finance/waivers').catch(() => []),
         apiFetch(`/api/finance/razorpay/transactions${qs}`).catch(() => []),
+        apiFetch('/api/finance/razorpay/gateway-status').catch(() => null),
       ]);
       setRbac(me);
+      setGatewayStatus(gateway);
       setFees(Array.isArray(feeData) ? feeData : []);
       setFeeDuesReport(duesReport);
       setWaivers(Array.isArray(waiverData) ? waiverData : []);
@@ -120,7 +120,7 @@ const FeePaymentsPage = () => {
   const feeActions = rbac?.permissions?.FEES?.actions || [];
   const canCreateDemand = (feeActions.includes('CREATE') || role === 'ADMIN') && !isSuspended;
   const canApproveWaiverOrRefund = (feeActions.includes('APPROVE') || role === 'ADMIN') && !isSuspended;
-  const canPay = (feeActions.includes('CREATE') || role === 'STUDENT' || role === 'ADMIN') && !isSuspended;
+  const canPay = (feeActions.includes('CREATE') || role === 'STUDENT' || role === 'ADMIN') && !isSuspended && gatewayStatus?.enabled === true;
   const isStudent = role === 'STUDENT';
 
   const toggleDemand = (id) => {
@@ -129,6 +129,10 @@ const FeePaymentsPage = () => {
 
   const handleRazorpayPay = async (demandIds) => {
     if (!demandIds || demandIds.length === 0) return;
+    if (gatewayStatus?.enabled !== true) {
+      setError(gatewayStatus?.message || 'Payment gateway status is unavailable. Refresh before trying again.');
+      return;
+    }
     setMessage('');
     setError('');
     setPreparingOrder(true);
@@ -145,44 +149,6 @@ const FeePaymentsPage = () => {
       setCheckoutOpen(true);
     } catch (err) {
       setError(err.message || 'Unable to start Razorpay checkout.');
-    } finally {
-      setPreparingOrder(false);
-    }
-  };
-
-  const handleQuickPay = async ({ feeHead, amount, semester }) => {
-    setMessage('');
-    setError('');
-    setPreparingOrder(true);
-    try {
-      const order = await apiFetch('/api/finance/razorpay/quick-order', {
-        method: 'POST',
-        body: JSON.stringify({ feeHead, amount, semester }),
-      });
-      setCheckoutOrders([order]);
-      setCheckoutOpen(true);
-    } catch (err) {
-      setError(err.message || 'Unable to initiate Razorpay quick order.');
-    } finally {
-      setPreparingOrder(false);
-    }
-  };
-
-  const handlePlaceKlerpOrder = async (payload) => {
-    setMessage('');
-    setError('');
-    setPreparingOrder(true);
-    try {
-      const placed = await apiFetch('/api/finance/razorpay/place-order', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-      if (placed?.order) {
-        setCheckoutOrders([placed.order]);
-        setCheckoutOpen(true);
-      }
-    } catch (err) {
-      setError(err.message || 'Unable to place KL ERP fee order.');
     } finally {
       setPreparingOrder(false);
     }
@@ -235,7 +201,7 @@ const FeePaymentsPage = () => {
 
   const downloadGstReceipt = (tx) => {
     const content = [
-      'KL UNIVERSITY ERP - OFFICIAL GST FEE RECEIPT',
+      'KL UNIVERSITY ERP PROJECT - PAYMENT RECORD',
       '============================================',
       `Receipt No      : ${tx.receiptNo}`,
       `Student ID      : ${tx.studentUsername}`,
@@ -245,14 +211,14 @@ const FeePaymentsPage = () => {
       `Razorpay Pay ID : ${tx.razorpayPaymentId}`,
       `Amount Paid     : INR ${(tx.amountPaise / 100).toFixed(2)}`,
       `Status          : ${tx.status}`,
-      'GSTIN           : 37AAACK1234F1Z5 (Exempted Educational Services)',
+      'For an official tax or university receipt, contact the authorized finance office.',
       `Timestamp       : ${tx.updatedAt}`,
     ].join('\n');
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${tx.receiptNo}-GST-Receipt.txt`;
+    link.download = `${tx.receiptNo}-Payment-Record.txt`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -323,7 +289,7 @@ const FeePaymentsPage = () => {
         eyebrow="Finance, Razorpay & Accounts"
         title="Fees &"
         accent="Payments."
-        subtitle={`Semester fee demands, Razorpay instant payment, official GST receipts, and scholarship waivers · ${termLabel}`}
+        subtitle={`Semester fee demands, secure Razorpay checkout, payment records, and scholarship waivers · ${termLabel}`}
         actions={
           <div className="flex flex-wrap items-center gap-2.5">
             {selectedDemands.length > 0 && canPay && (
@@ -358,14 +324,20 @@ const FeePaymentsPage = () => {
       <FeeSummaryStrip
         fees={fees}
         transactionsCount={transactions.length}
-        payMethod={payMethod}
-        onChangePayMethod={setPayMethod}
+        gatewayStatus={gatewayStatus}
         canPay={canPay}
         preparingOrder={preparingOrder}
         onPayAllDue={handleRazorpayPay}
         termLabel={termLabel}
       />
 
+      {!gatewayStatus && !loading && <div role="status" className="rounded-xl border border-amber-500/30 p-3 text-sm text-amber-300">Payment gateway status is unavailable. Refresh to check again.</div>}
+      {gatewayStatus && gatewayStatus.mode !== 'LIVE' && (
+        <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+          <strong>{gatewayStatus.mode === 'UNAVAILABLE' ? 'Online payments unavailable: ' : gatewayStatus.mode === 'TEST' ? 'Test mode: ' : 'Local demonstration: '}</strong>
+          {gatewayStatus.message}
+        </div>
+      )}
       {error && <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</div>}
       {message && (
         <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300 flex items-center gap-2">
@@ -526,8 +498,7 @@ const FeePaymentsPage = () => {
         <StudentFeeDuesReportView
           report={feeDuesReport}
           loading={loading && !feeDuesReport}
-          onSelectPayCategory={(headCode, dueAmt) => {
-            setQuickPaySeed({ head: headCode, amount: String(dueAmt) });
+          onSelectPayCategory={() => {
             if (isStudent && canPay) setActiveTab('quickpay');
           }}
         />
@@ -535,11 +506,11 @@ const FeePaymentsPage = () => {
 
       {activeTab === 'quickpay' && isStudent && canPay && (
         <StudentQuickPayCard
-          initialHead={quickPaySeed.head || activeHead}
-          initialAmount={quickPaySeed.amount || activeAmount}
+          fees={fees}
+          configuredTerms={configuredTerms}
+          gatewayStatus={gatewayStatus}
           loading={preparingOrder}
-          onPlaceKlerpOrder={handlePlaceKlerpOrder}
-          onStartQuickPay={handleQuickPay}
+          onPayExisting={handleRazorpayPay}
         />
       )}
 
@@ -647,7 +618,6 @@ const FeePaymentsPage = () => {
       <RazorpayCheckoutModal
         open={checkoutOpen}
         orders={checkoutOrders}
-        initialMethod={payMethod}
         onClose={() => {
           setCheckoutOpen(false);
           load();

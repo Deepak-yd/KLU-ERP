@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, CreditCard, Lock, RefreshCw } from 'lucide-react';
 import { apiFetch } from '../../utils/api';
+import { getRegistrationStatus } from '../../utils/registrationStatus';
+import { useRbac } from '../../context/RbacContext';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import Card from '../../components/ui/Card.jsx';
 import RegistrationAccessBanner from '../../components/academic/RegistrationAccessBanner.jsx';
@@ -19,7 +21,8 @@ const AcademicRegistrationPage = () => {
   const [loadedWorkspace, setLoadedWorkspace] = useState(null);
   const [loadedKey, setLoadedKey] = useState(null);
   const workspace = loadedKey === selectionKey ? loadedWorkspace : null;
-  const semester = workspace?.semester || requestedSemester;
+  const semester = workspace ? (workspace.semester || '') : requestedSemester;
+  const { can } = useRbac();
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState(null);
   const [savingRegistration, setSavingRegistration] = useState(false);
@@ -142,12 +145,12 @@ const AcademicRegistrationPage = () => {
     }
   };
 
-  const semesters = workspace?.availableSemesters || [];
+  const { semesters, termConfigured, demandGenerated, registrationOpen, dueKnown, due: dueInr, feesCleared } = getRegistrationStatus(workspace);
+  const canViewFees = can({ module: 'FEES', action: 'VIEW' });
   const contentVisible = Boolean(workspace?.contentVisible);
   const registrationSaved = Boolean(workspace?.registrationSaved);
   const reviewPending = workspace?.registrations?.some(r=>r.status==='SUBMITTED');
   const lockReasons = workspace?.lockReasons || [];
-  const dueInr = workspace?.outstandingFeeDue ?? 0;
 
   return (
     <div className="space-y-6 pb-12">
@@ -163,7 +166,7 @@ const AcademicRegistrationPage = () => {
               ? 'Submitted. Faculty approval is pending.'
               : registrationSaved
               ? `Registration for ${semester} is confirmed. View your timetable.`
-              : lockReasons[0] || 'Registration is not currently open.'
+              : !termConfigured ? 'Waiting for the university to configure an academic term.' : lockReasons[0] || 'Registration is not currently open.'
         }
         actions={
           <button
@@ -186,6 +189,24 @@ const AcademicRegistrationPage = () => {
         <div role="status" className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
           <CheckCircle2 className="w-4 h-4 flex-shrink-0" /> {message}
         </div>
+      )}
+
+      {!loading && workspace && !contentVisible && (
+        <Card className="border-white/10 p-4 sm:p-5">
+          <label className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-sm font-semibold text-white">Select academic semester</span>
+            <select aria-label="Academic semester"
+              value={semesters.includes(semester) ? semester : ''}
+              disabled={!semesters.length || actionBusy}
+              onChange={(e) => setSemester(e.target.value)}
+              className="w-full sm:w-auto min-w-48 rounded-xl border border-white/15 bg-black/40 px-3.5 py-2 text-sm font-semibold text-white outline-none focus:border-red-500">
+              {!semesters.length && <option value="">No configured semester</option>}
+              {semesters.length > 0 && !semesters.includes(semester) && <option value="">Select semester</option>}
+              {semesters.map(sem => <option key={sem} value={sem} className="bg-black">{sem}</option>)}
+            </select>
+          </label>
+          {!semesters.length && <p className="mt-2 text-xs text-slate-400">Semesters will appear here when the academic office configures them.</p>}
+        </Card>
       )}
 
       {loading || (!workspace && loadedKey !== selectionKey) ? (
@@ -213,7 +234,7 @@ const AcademicRegistrationPage = () => {
             <h2 className="text-xl sm:text-2xl font-black text-white">
               {registrationSaved
                 ? reviewPending ? `Registration submitted (${semester})` : `Course Registration Locked (${semester})`
-                : semester ? 'Course Registration Locked' : 'No academic term configured'}
+                : termConfigured ? 'Course Registration Locked' : 'Academic term not yet available'}
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-lg mx-auto">
               {registrationSaved ? (
@@ -223,13 +244,23 @@ const AcademicRegistrationPage = () => {
                 </>
               ) : (
                 <>
-                  Registration for <strong className="text-white">{semester || 'the upcoming term'}</strong> can open only when the university window is open, finance clearance is complete, and your Faculty Advisor has granted access.
+                  {!termConfigured ? 'The university has not configured a semester for course registration yet. No action is required from you. Your academic office must publish the term and registration window first.' : <>Registration for <strong className="text-white">{semester}</strong> opens after the university enables registration, Finance generates and clears your fee demand, and your Faculty Advisor grants access.</>}
                 </>
               )}
             </p>
           </div>
 
-          {lockReasons.length > 0 && <ul aria-label="Registration status" className="list-disc rounded-xl border border-white/10 px-5 py-3 text-left text-xs text-slate-300 space-y-1">{lockReasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}
+          {!registrationSaved && <div aria-label="Registration requirements" className="grid gap-2 text-left sm:grid-cols-2">
+            {[
+              ['Academic term', termConfigured ? semester : 'Not configured', termConfigured],
+              ['Registration window', !termConfigured ? 'Awaiting term' : registrationOpen ? 'Open' : 'Closed', registrationOpen],
+              ['Fee clearance', !termConfigured ? 'Awaiting term' : !demandGenerated ? 'Demand not generated' : !dueKnown ? 'Balance unavailable' : feesCleared ? 'Cleared' : 'Pending', feesCleared],
+              ['Faculty advisor', !termConfigured || !demandGenerated ? 'Awaiting setup' : workspace.accessGranted ? 'Verified' : 'Pending verification', Boolean(termConfigured && demandGenerated && workspace.accessGranted)],
+            ].map(([label, value, done]) => <div key={label} className="rounded-xl border border-white/10 px-3 py-3">
+              <p className="text-xs text-slate-400">{label}</p><p className={`mt-1 text-sm font-semibold ${done ? 'text-emerald-400' : 'text-amber-400'}`}>{value}</p>
+            </div>)}
+          </div>}
+          {lockReasons.length > 0 && <ul aria-label="Registration status" className="list-disc rounded-xl border border-white/10 px-5 py-3 text-left text-xs text-slate-300 space-y-1">{lockReasons.filter(reason => termConfigured || !/fee demand for this term|window is closed|open course registration for/i.test(reason)).map(reason => <li key={reason}>{reason}</li>)}</ul>}
           {workspace.registrations?.length > 0 && (
             <div className="text-left rounded-xl border border-white/10 p-4">
               <h3 className="font-bold text-sm text-white">Your existing course selections · {workspace.totalCredits} credits</h3>
@@ -238,24 +269,6 @@ const AcademicRegistrationPage = () => {
               </ul>
             </div>
           )}
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <label className="flex items-center gap-2 text-xs">
-              <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Semester:</span>
-              <select
-                value={semester}
-                disabled={!semesters.length || actionBusy}
-                onChange={(e) => setSemester(e.target.value)}
-                className="rounded-xl border border-white/15 bg-black/40 px-3.5 py-2 text-xs font-bold text-white outline-none focus:border-red-500"
-              >
-                {semesters.map((sem) => (
-                  <option key={sem} value={sem} className="bg-[#101015]">
-                    {sem}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
           {registrationSaved ? (
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <Link
@@ -275,16 +288,19 @@ const AcademicRegistrationPage = () => {
             <div className="rounded-2xl border border-white/10 bg-black/30 p-4 flex flex-wrap items-center justify-between gap-3 text-left text-xs">
               <div>
                 <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Current Fee Balance</p>
-                <p className={`mt-1 text-base font-black ${dueInr > 0 ? 'text-red-400' : 'text-emerald-400'}`}>
-                  {dueInr > 0 ? `INR ${Number(dueInr).toLocaleString('en-IN')} Due` : 'INR 0 · Dues Cleared'}
+                <p className={`mt-1 text-base font-black ${dueInr > 0 ? 'text-red-400' : feesCleared ? 'text-emerald-400' : 'text-amber-400'}`}>
+                  {!dueKnown ? 'Balance unavailable' : dueInr > 0 ? `INR ${Number(dueInr).toLocaleString('en-IN')} Due` : feesCleared ? 'INR 0 · Dues Cleared' : 'Not yet assessed'}
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-400">
                   {dueInr > 0
-                    ? 'Clear all pending dues first via Razorpay before contacting Faculty.'
-                    : 'No outstanding dues. Check the registration status above for any remaining requirements.'}
+                    ? 'Review outstanding dues in Fees & Payments. Payment confirmation does not replace faculty approval.'
+                    : feesCleared ? 'No outstanding dues. Check the remaining registration requirements.'
+                      : !termConfigured ? 'Fee clearance cannot be confirmed until the academic term is configured.'
+                        : !demandGenerated ? 'Finance must generate the term fee demand before clearance can be confirmed.'
+                          : 'Fee clearance is not currently confirmed.'}
                 </p>
               </div>
-              {dueInr > 0 && (
+              {dueInr > 0 && canViewFees && (
                 <Link
                   to="/portal/finance/fees"
                   className="inline-flex items-center gap-2 rounded-xl bg-red-600 hover:bg-red-700 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white"

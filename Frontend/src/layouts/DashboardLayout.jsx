@@ -4,12 +4,13 @@ import {
   GraduationCap, CalendarCheck, FileText, Users, BookOpen, ClipboardList,
   QrCode, Wallet, Building2, UserPlus, Award, Briefcase,
   Compass, CreditCard, FolderKanban, GitPullRequest, HelpCircle, Home,
-  Clock, Landmark, MessageSquare, Package, Bus, CheckSquare, Server, Wrench, User
+  Activity, Clock, Landmark, MessageSquare, Package, Bus, CheckSquare, Server, Wrench, User
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { useRbac } from '../context/RbacContext.jsx';
 import SidebarNav from '../components/layout/SidebarNav.jsx';
 import TopHeader from '../components/layout/TopHeader.jsx';
+import PortalAmbientScene from '../components/layout/PortalAmbientScene.jsx';
 import { routeAllowed, filterRoleMenu } from '../utils/routeAccess.js';
 
 const DashboardLayout = () => {
@@ -20,7 +21,7 @@ const DashboardLayout = () => {
   const { rbac: rbacProfile, refreshRbac, clearRbac, can, lockedPeriods, error:accessError } = useRbac();
   const navigate = useNavigate();
   const location=useLocation();
-  const { isDarkMode } = useTheme();
+  const { isDarkMode, accentColor } = useTheme();
 
   useEffect(() => {
     const userData = localStorage.getItem('user');
@@ -134,6 +135,7 @@ const DashboardLayout = () => {
 
     // 3. Academics & Registration — KL ERP Reference Hierarchy (Role & Package Gated)
     const academicItems = [];
+    if (role==='STUDENT' && ['CURRICULUM','ATTENDANCE','EXAMINATION','LMS','STUDENT_SERVICES'].some(m=>hasPerm(m))) academicItems.push({path:'/portal/student/digital-twin',icon:Activity,label:'Student Digital Twin'});
     if (role === "ADMIN" && hasPerm("CURRICULUM", "VIEW")) academicItems.push({ path: "/portal/admin/academic-terms", icon: GraduationCap, label: "Academic Lifecycle" });
     if (hasPerm('STUDENT_RECORDS', 'VIEW') && ['ADMIN','FACULTY'].includes(role)) {
       academicItems.push({
@@ -395,6 +397,7 @@ const DashboardLayout = () => {
         />
 
         <main className="flex-1 min-w-0 flex flex-col h-[calc(100vh-2rem)] glass bg-white/5 backdrop-blur-sm border border-white/10 rounded-[2.5rem] overflow-hidden shadow-inner">
+          {isDarkMode && !/(?:exam|quiz)/i.test(location.pathname) && <PortalAmbientScene accentColor={accentColor} />}
           <TopHeader
             user={user}
             activeMenu={activeMenu}

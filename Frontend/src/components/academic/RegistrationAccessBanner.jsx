@@ -21,7 +21,7 @@ const RegistrationAccessBanner = ({
   onChangeMode,
   onSaveRegistration,
 }) => {
-  const semesters = workspace?.availableSemesters || ['2026-27 ODD', '2026-27 EVEN', '2027-28 ODD', '2027-28 EVEN'];
+  const semesters = workspace?.availableSemesters || [];
   const totalCredits = workspace?.totalCredits ?? 0;
   const maxCredits = workspace?.maxCredits ?? 24;
   const feesCleared = Boolean(workspace?.feesCleared);

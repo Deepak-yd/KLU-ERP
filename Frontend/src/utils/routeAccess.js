@@ -13,6 +13,7 @@ const rules=[
   [/^\/portal\/faculty\/(marks|marks-view)\/?$/,['ADMIN','FACULTY'],'EXAMINATION'],
   [/^\/portal\/klerp\/academic_registration\/?$/,['STUDENT'],'CURRICULUM'],
   [/^\/portal\/student\/academic\/?$/,['STUDENT'],'CURRICULUM'],
+  [/^\/portal\/student\/digital-twin\/?$/,['STUDENT'],null],
   [/^\/portal\/student\/attendance\/?$/,['STUDENT'],'ATTENDANCE'],
   [/^\/portal\/student\/results\/?$/,['STUDENT'],'EXAMINATION'],
   [/^\/portal\/student\/hostel\/?$/,['STUDENT'],'HOSTEL'],
@@ -57,6 +58,7 @@ export function routeAllowed(path,rbac){
   if(!rbac || !['ADMIN','FACULTY','STUDENT','WARDEN','ADMISSION'].includes(rbac.role))return false;
   const [base,query='']=path.split('?');
   const params=new URLSearchParams(query);
+  if (base.replace(/\/$/,'') === '/portal/student/digital-twin') return rbac.role==='STUDENT'&&['CURRICULUM','ATTENDANCE','EXAMINATION','LMS','STUDENT_SERVICES'].some(m=>hasView(rbac,m));
   if(base==='/portal/account-requests')return rbac.role==='ADMIN'?hasView(rbac,'USER_CONFIG'):rbac.role==='ADMISSION'&&hasView(rbac,'ADMISSION');
   if(base==='/portal/institution')return rbac.role==='ADMIN'||Boolean(rbac.scopedResponsibilities?.length);
   const rule=rules.find(([pattern])=>pattern.test(base));

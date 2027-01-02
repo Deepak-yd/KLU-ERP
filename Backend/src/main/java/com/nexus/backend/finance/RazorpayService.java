@@ -1,5 +1,7 @@
 package com.nexus.backend.finance;
 
+import com.nexus.backend.academic.AcademicTerm;
+import com.nexus.backend.academic.AcademicTermRepository;
 import com.nexus.backend.events.DomainEventType;
 import com.nexus.backend.events.EventBusService;
 import com.nexus.backend.klerp.NoDueClearance;
@@ -13,10 +15,12 @@ import com.nexus.backend.rbac.SegregationOfDutyService;
 import com.nexus.backend.repository.StudentRepository;
 import com.nexus.backend.repository.UserRepository;
 import com.razorpay.Order;
+import com.razorpay.Payment;
 import com.razorpay.RazorpayClient;
 import com.razorpay.Refund;
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,6 +59,12 @@ public class RazorpayService {
     @Value("${app.payment.stub-enabled:false}")
     private boolean stubEnabled;
 
+    @Value("${spring.profiles.active:}")
+    private String activeProfiles;
+
+    @Autowired
+    private AcademicTermRepository academicTerms;
+
     public RazorpayService(
             FeeLedgerRepository ledgerRepository,
             PaymentTransactionRepository txRepository,
@@ -76,14 +86,39 @@ public class RazorpayService {
     }
 
     public boolean isDevStubMode() {
-        return stubEnabled && keyId != null && keyId.startsWith("rzp_test_NexusErp");
+        // Placeholder credentials must never simulate a payment in a public/cloud database.
+        boolean localPreview = activeProfiles != null &&
+                List.of(activeProfiles.split(",")).stream().anyMatch(p -> "local-preview".equals(p.trim()));
+        return localPreview && stubEnabled && keyId != null && keyId.startsWith("rzp_test_NexusErp");
+    }
+
+    private boolean hasGatewayKeys() {
+        return keyId != null && (keyId.startsWith("rzp_test_") || keyId.startsWith("rzp_live_"))
+                && !keyId.startsWith("rzp_test_NexusErp")
+                && keySecret != null && !keySecret.isBlank()
+                && !keySecret.equals("nexus_razorpay_test_secret_key_2026");
+    }
+
+    private boolean isProviderTestMode() {
+        return hasGatewayKeys() && keyId.startsWith("rzp_test_");
+    }
+
+    public GatewayStatus gatewayStatus() {
+        if (isDevStubMode()) return new GatewayStatus(true, "DEMO", "Local demo only. No real money moves.");
+        if (!hasGatewayKeys()) return new GatewayStatus(false, "UNAVAILABLE", "Online payment is not configured. Contact the ERP finance administrator.");
+        if (isProviderTestMode()) return new GatewayStatus(true, "TEST", "Razorpay test mode: no real payment or ERP fee clearance.");
+        return new GatewayStatus(true, "LIVE", "Razorpay online payment available.");
     }
 
     private void assertGatewayConfigured() {
-        if (isDevStubMode()) return;
-        if (keyId==null || keyId.isBlank() || keyId.startsWith("rzp_test_NexusErp") || keySecret==null ||
-            keySecret.isBlank() || keySecret.equals("nexus_razorpay_test_secret_key_2026"))
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Payment gateway is not configured.");
+        if (!gatewayStatus().enabled())
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, gatewayStatus().message());
+    }
+
+    public record GatewayStatus(boolean enabled, String mode, String message) {}
+
+    private static boolean isSettled(PaymentTransaction tx) {
+        return List.of("CAPTURED", "TEST_CAPTURED", "REFUNDED").contains(tx.getStatus());
     }
 
     @Transactional
@@ -101,9 +136,12 @@ public class RazorpayService {
         assertGatewayConfigured();
         User actor = assertActorNotSuspended(actorUsername);
         sodService.assertPeriodOpen(ErpModule.FEES, "CURRENT");
-        FeeLedger demand = ledgerRepository.findById(demandId)
+        FeeLedger demand = ledgerRepository.lockById(demandId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Fee demand not found."));
 
+        if (isProviderTestMode() && demand.getStudentId().startsWith("ADM-APP-")) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Admission enrollment requires live payment configuration; test payments cannot clear fees.");
+        }
         if(actor!=null&&actor.getRole()==Role.ADMISSION&&!("ADMISSION REGISTRATION FEE".equals(demand.getFeeHead())&&demand.getStudentId().startsWith("ADM-APP-")))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Admission officers may only collect approved admission registration fees.");
         if (actor != null && actor.getRole() == Role.STUDENT
@@ -117,6 +155,19 @@ public class RazorpayService {
         }
 
         long amountPaise = Math.round(dueInr * 100.0);
+        if (amountPaise <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Fee amount is below one paise.");
+        PaymentTransaction previous = txRepository.findFirstByDemandIdAndStatusInOrderByCreatedAtDesc(
+                demand.getId(), List.of("CREATED", "FAILED")).orElse(null);
+        if (previous != null) {
+            if (previous.getAmountPaise() != amountPaise || previous.getRazorpayOrderId().startsWith("order_test_") != isDevStubMode()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "A pending payment order needs finance review before another payment can be made.");
+            }
+            // Reuse the same outstanding order rather than charging twice on refresh.
+            User payer = studentUser(demand);
+            return orderResult(previous,
+                    prefillNameOverride == null || prefillNameOverride.isBlank() ? payerName(payer, demand) : prefillNameOverride.trim(),
+                    prefillEmailOverride == null || prefillEmailOverride.isBlank() ? payerEmail(payer, demand) : prefillEmailOverride.trim());
+        }
         String receiptNo = "RCP-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
         String orderId;
 
@@ -132,12 +183,12 @@ public class RazorpayService {
                 Order order = client.orders.create(req);
                 orderId = order.get("id");
             } catch (Exception ex) {
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Razorpay order creation failed: " + ex.getMessage());
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Unable to create the Razorpay order. Please try again or contact finance.");
             }
         }
 
         LocalDateTime now = LocalDateTime.now();
-        String sem = (demand.getSemester() == null || demand.getSemester().isBlank()) ? "2026-27 ODD" : demand.getSemester();
+        String sem = demand.getSemester();
         PaymentTransaction tx = txRepository.save(PaymentTransaction.builder()
                 .demandId(demand.getId())
                 .studentUsername(demand.getStudentId())
@@ -157,27 +208,32 @@ public class RazorpayService {
                 .updatedAt(now)
                 .build());
 
-        User studentUser = userRepository.findByUsername(demand.getStudentId()).orElse(null);
+        User studentUser = studentUser(demand);
         String prefillName = (prefillNameOverride != null && !prefillNameOverride.isBlank())
                 ? prefillNameOverride.trim()
-                : (studentUser != null && studentUser.getName() != null ? studentUser.getName() : demand.getStudentId());
+                : payerName(studentUser, demand);
         String prefillEmail = (prefillEmailOverride != null && !prefillEmailOverride.isBlank())
                 ? prefillEmailOverride.trim()
-                : (studentUser != null && studentUser.getEmail() != null ? studentUser.getEmail() : demand.getStudentId() + "@klu.edu.in");
+                : payerEmail(studentUser, demand);
 
-        return new CreateOrderResult(
-                tx.getId(),
-                keyId,
-                isDevStubMode(),
-                orderId,
-                amountPaise,
-                "INR",
-                receiptNo,
-                demand.getId(),
-                demand.getFeeHead(),
-                prefillName,
-                prefillEmail
-        );
+        return orderResult(tx, prefillName, prefillEmail);
+    }
+
+    private User studentUser(FeeLedger demand) {
+        return userRepository.findByUsername(demand.getStudentId()).orElse(null);
+    }
+
+    private String payerName(User payer, FeeLedger demand) {
+        return payer != null && payer.getName() != null ? payer.getName() : demand.getStudentId();
+    }
+
+    private String payerEmail(User payer, FeeLedger demand) {
+        return payer != null && payer.getEmail() != null ? payer.getEmail() : "";
+    }
+
+    private CreateOrderResult orderResult(PaymentTransaction tx, String name, String email) {
+        return new CreateOrderResult(tx.getId(), keyId, isDevStubMode(), tx.getRazorpayOrderId(),
+                tx.getAmountPaise(), tx.getCurrency(), tx.getReceiptNo(), tx.getDemandId(), tx.getFeeHead(), name, email);
     }
 
     @Transactional
@@ -187,24 +243,30 @@ public class RazorpayService {
 
     @Transactional
     public CreateOrderResult createQuickOrder(String feeHead, Double amount, String semester, String actorUsername) {
+        assertGatewayConfigured();
         assertActorNotSuspended(actorUsername);
         sodService.assertPeriodOpen(ErpModule.FEES, "CURRENT");
-        if (feeHead == null || feeHead.isBlank() || amount == null || amount <= 0) {
+        if (feeHead == null || feeHead.isBlank() || amount == null || !Double.isFinite(amount) || amount <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Fee head and a positive INR amount are required.");
         }
-        String sem = (semester == null || semester.isBlank()) ? "2026-27 ODD" : semester.trim().toUpperCase();
-        FeeLedger demand = ledgerRepository.save(FeeLedger.builder()
-                .studentId(actorUsername)
-                .feeHead(feeHead.trim().toUpperCase())
-                .semester(sem)
-                .amount(amount)
-                .paidAmount(0.0)
-                .status("DUE")
-                .collectedBy(actorUsername)
-                .createdAt(LocalDateTime.now())
-                .build());
-        syncStudentFeeDueAndNoDue(actorUsername);
-        return createOrder(demand.getId(), actorUsername);
+        if (semester == null || !semester.trim().toUpperCase().matches("[0-9]{4}-[0-9]{2} (ODD|EVEN|SUMMER)")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select a configured academic term to pay.");
+        }
+        String sem = semester.trim().toUpperCase();
+        AcademicTerm term = academicTerms.findById(sem).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.CONFLICT, "The selected academic term is not configured."));
+        if (term.getState() == AcademicTerm.State.DRAFT || term.getState() == AcademicTerm.State.ARCHIVED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The selected academic term is not available for payment.");
+        }
+        // Payment must settle an existing assessed obligation. Students cannot manufacture a fee demand.
+        List<FeeLedger> matches = ledgerRepository.findByStudentIdOrderByCreatedAtDesc(actorUsername).stream()
+                .filter(item -> sem.equalsIgnoreCase(item.getSemester()) && feeHead.trim().equalsIgnoreCase(item.getFeeHead()))
+                .filter(item -> Math.round((item.getAmount() - item.getPaidAmount()) * 100.0) == Math.round(amount * 100.0))
+                .toList();
+        if (matches.size() != 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "No unique matching finance-issued fee demand. Open Fee Demands & Ledger to pay the assessed amount.");
+        }
+        return createOrder(matches.get(0).getId(), actorUsername);
     }
 
     @Transactional
@@ -217,35 +279,66 @@ public class RazorpayService {
         assertGatewayConfigured();
         User actor = assertActorNotSuspended(actorUsername);
         sodService.assertPeriodOpen(ErpModule.FEES, "CURRENT");
-        PaymentTransaction tx = txRepository.findByRazorpayOrderId(orderId)
+        if (orderId == null || orderId.isBlank() || paymentId == null || paymentId.isBlank()
+                || signature == null || signature.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Razorpay order, payment and signature are required.");
+        }
+        // Serialize callbacks and webhooks so a confirmed order cannot increment the ledger twice.
+        PaymentTransaction tx = txRepository.lockByRazorpayOrderId(orderId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Razorpay order not found."));
+        assertTransactionAccess(actor, tx);
 
-        assertTransactionAccess(actor,tx);
-
-        if ("CAPTURED".equals(tx.getStatus())) {
-            return tx;
+        String expectedSig = hmacSha256(tx.getRazorpayOrderId() + "|" + paymentId, keySecret);
+        if (!MessageDigest.isEqual(expectedSig.getBytes(StandardCharsets.UTF_8), signature.getBytes(StandardCharsets.UTF_8))) {
+            // An invalid callback is not a provider-confirmed failed payment.
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid Razorpay payment signature.");
         }
-
-        String expectedSig = hmacSha256(orderId + "|" + paymentId, keySecret);
-        if (!MessageDigest.isEqual(
-                expectedSig.getBytes(StandardCharsets.UTF_8),
-                (signature == null ? "" : signature).getBytes(StandardCharsets.UTF_8))) {
-            tx.setStatus("FAILED");
-            tx.setUpdatedAt(LocalDateTime.now());
-            txRepository.save(tx);
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid Razorpay HMAC-SHA256 payment signature.");
+        if (isSettled(tx)) {
+            if (paymentId.equals(tx.getRazorpayPaymentId()) && !"REFUNDED".equals(tx.getStatus())) return tx;
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This Razorpay order has already been settled or refunded.");
         }
-
+        if (!isDevStubMode()) {
+            // Checkout signatures establish authenticity, not capture. Confirm with Razorpay's read-only Payments API.
+            assertCapturedPayment(tx, paymentId, fetchProviderPayment(paymentId));
+        }
         return captureTransaction(tx, paymentId, signature, actorUsername);
+    }
+
+    JSONObject fetchProviderPayment(String paymentId) {
+        try {
+            Payment payment = new RazorpayClient(keyId, keySecret).payments.fetch(paymentId);
+            return new JSONObject()
+                    .put("id", (Object) payment.get("id"))
+                    .put("order_id", (Object) payment.get("order_id"))
+                    .put("currency", (Object) payment.get("currency"))
+                    .put("amount", (Object) payment.get("amount"))
+                    .put("status", (Object) payment.get("status"));
+        } catch (Exception ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Could not confirm Razorpay payment status. Verify the existing payment again before paying.");
+        }
+    }
+
+    private static void assertCapturedPayment(PaymentTransaction tx, String paymentId, JSONObject payment) {
+        if (!paymentId.equals(payment.optString("id"))
+                || !tx.getRazorpayOrderId().equals(payment.optString("order_id"))
+                || !tx.getCurrency().equalsIgnoreCase(payment.optString("currency"))
+                || tx.getAmountPaise() != payment.optLong("amount", -1)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Razorpay payment does not match this ERP order.");
+        }
+        if (!"captured".equals(payment.optString("status"))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Razorpay has not confirmed capture. Verify this payment again before attempting another payment.");
+        }
     }
 
     @Transactional
     public PaymentTransaction recordFailure(String orderId, String reason, String actorUsername) {
         User actor=assertActorNotSuspended(actorUsername);
-        PaymentTransaction tx = txRepository.findByRazorpayOrderId(orderId)
+        PaymentTransaction tx = txRepository.lockByRazorpayOrderId(orderId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Razorpay order not found."));
         assertTransactionAccess(actor,tx);
-        if ("CAPTURED".equals(tx.getStatus())) {
+        if (isSettled(tx)) {
             return tx;
         }
         tx.setStatus("FAILED");
@@ -266,11 +359,15 @@ public class RazorpayService {
         return tx;
     }
 
-    public String simulateDevSignature(String orderId, String paymentId) {
+    public String simulateDevSignature(String orderId, String paymentId, String actorUsername) {
         if (!isDevStubMode()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Test signature simulation disabled in live mode.");
         }
-        return hmacSha256(orderId + "|" + paymentId, keySecret);
+        User actor = assertActorNotSuspended(actorUsername);
+        PaymentTransaction tx = txRepository.findByRazorpayOrderId(orderId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Razorpay order not found."));
+        assertTransactionAccess(actor, tx);
+        return hmacSha256(tx.getRazorpayOrderId() + "|" + paymentId, keySecret);
     }
 
     @Transactional
@@ -297,15 +394,17 @@ public class RazorpayService {
         }
 
         String orderId = paymentEntity.optString("order_id", "");
-        String paymentId = paymentEntity.optString("id", "pay_webhook");
-        PaymentTransaction tx = txRepository.findByRazorpayOrderId(orderId).orElse(null);
+        String paymentId = paymentEntity.optString("id", "");
+        if (orderId.isBlank() || paymentId.isBlank()) return null;
+        PaymentTransaction tx = txRepository.lockByRazorpayOrderId(orderId).orElse(null);
         if (tx == null) {
             return null;
         }
 
-        if ("payment.captured".equals(event) && !"CAPTURED".equals(tx.getStatus())) {
+        if ("payment.captured".equals(event) && !isSettled(tx)) {
+            assertCapturedPayment(tx, paymentId, paymentEntity);
             return captureTransaction(tx, paymentId, "WEBHOOK_VERIFIED", tx.getCollectedBy());
-        } else if ("payment.failed".equals(event) && !"CAPTURED".equals(tx.getStatus())) {
+        } else if ("payment.failed".equals(event) && !isSettled(tx)) {
             tx.setStatus("FAILED");
             tx.setUpdatedAt(LocalDateTime.now());
             return txRepository.save(tx);
@@ -319,6 +418,8 @@ public class RazorpayService {
 
     @Transactional
     public PaymentTransaction initiateRefund(Long transactionId, String reason, String actorUsername) {
+        assertGatewayConfigured();
+        if (isProviderTestMode()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Test payments do not settle ERP fees.");
         sodService.assertPeriodOpen(ErpModule.FEES, "CURRENT");
         PaymentTransaction tx = txRepository.findById(transactionId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction not found."));
@@ -418,12 +519,17 @@ public class RazorpayService {
     ) {
         tx.setRazorpayPaymentId(paymentId);
         tx.setRazorpaySignature(signature);
+        if (isProviderTestMode()) {
+            tx.setStatus("TEST_CAPTURED");
+            tx.setUpdatedAt(LocalDateTime.now());
+            return txRepository.save(tx); // A provider test payment must never clear real fee obligations.
+        }
         tx.setStatus("CAPTURED");
         tx.setCollectedBy(actorUsername);
         tx.setUpdatedAt(LocalDateTime.now());
         PaymentTransaction savedTx = txRepository.save(tx);
 
-        FeeLedger ledger = ledgerRepository.findById(tx.getDemandId()).orElse(null);
+        FeeLedger ledger = ledgerRepository.lockById(tx.getDemandId()).orElse(null);
         if (ledger != null) {
             double paidInr = tx.getAmountPaise() / 100.0;
             ledger.setPaidAmount(Math.min(ledger.getAmount(), ledger.getPaidAmount() + paidInr));
@@ -446,9 +552,9 @@ public class RazorpayService {
     }
 
     private User assertActorNotSuspended(String username) {
-        if (username == null) return null;
-        User actor = userRepository.findByUsername(username).orElse(null);
-        if (actor != null && actor.isSuspended()) {
+        if (username == null || username.isBlank()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Payment account not found.");
+        User actor = userRepository.findByUsername(username).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Payment account not found."));
+        if (actor.isSuspended()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Suspended accounts cannot initiate payments.");
         }
         return actor;

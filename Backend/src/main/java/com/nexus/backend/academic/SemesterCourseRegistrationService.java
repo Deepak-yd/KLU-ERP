@@ -504,10 +504,13 @@ public class SemesterCourseRegistrationService {
                 .or(() -> studentRepository.findByInstitutionalId(studentUser.getUsername()))
                 .orElse(null);
 
+        List<String> configuredSemesters = availableSemesters();
+        boolean termConfigured = !semester.isBlank() && configuredSemesters.contains(semester);
         double outstandingDue = computeOutstandingFeeDue(studentUser.getUsername(), student);
-        boolean feesCleared = outstandingDue <= 0.0;
+        boolean demandGenerated = termConfigured && hasTermDemand(studentUser.getUsername(), semester);
+        boolean feesCleared = demandGenerated && outstandingDue <= 0.0;
 
-        SemesterRegistrationAccess accessRow = accessRepository
+        SemesterRegistrationAccess accessRow = !termConfigured ? null : accessRepository
                 .findByStudentUsernameIgnoreCaseAndSemesterIgnoreCase(studentUser.getUsername(), semester)
                 .orElse(null);
         boolean accessGranted = accessRow != null && accessRow.isAccessGranted();
@@ -515,22 +518,21 @@ public class SemesterCourseRegistrationService {
         LocalDateTime savedAt = accessRow == null ? null : accessRow.getSavedAt();
 
         // Strictly hide registration content before Faculty verification AND lock again automatically after Save
-        boolean windowOpen = termService == null || termService.registrationOpen(semester);
-        boolean demandGenerated=hasTermDemand(studentUser.getUsername(),semester);
+        boolean windowOpen = termConfigured && (termService == null || termService.registrationOpen(semester));
         boolean contentVisible = student!=null && demandGenerated && windowOpen && feesCleared && accessGranted && !registrationSaved && !studentUser.isSuspended();
 
         List<String> lockReasons = new ArrayList<>();
         if (student == null) lockReasons.add("Student profile is not linked. Contact the administration.");
-        if (semester.isBlank()) lockReasons.add("No academic term has been configured by the university.");
-        if (!demandGenerated && !registrationSaved) lockReasons.add("Finance has not generated a fee demand for this term.");
-        if (!windowOpen && !registrationSaved) lockReasons.add("University registration window is closed.");
+        if (!termConfigured) lockReasons.add("No academic term has been configured by the university.");
+        if (termConfigured && !demandGenerated && !registrationSaved) lockReasons.add("Finance has not generated a fee demand for this term.");
+        if (termConfigured && !windowOpen && !registrationSaved) lockReasons.add("University registration window is closed.");
         if (studentUser.isSuspended()) {
             lockReasons.add("Account suspended — ERP portal is restricted to view-only mode.");
         }
-        if (!feesCleared) {
+        if (outstandingDue > 0) {
             lockReasons.add("Clear all pending fee dues (INR " + Math.round(outstandingDue) + ") in Fees & Payments before verification.");
         }
-        if (!accessGranted && !registrationSaved) {
+        if (termConfigured && demandGenerated && feesCleared && !accessGranted && !registrationSaved) {
             lockReasons.add("Contact your Faculty Advisor for Fee Verification to open course registration for " + semester + ".");
         }
         // A locked window must never expose course offerings, but the student can
@@ -549,13 +551,16 @@ public class SemesterCourseRegistrationService {
         if (!contentVisible) {
             return new StudentWorkspaceResponse(
                     semester,
-                    availableSemesters(),
+                    configuredSemesters,
                     mode,
                     studentUser.getUsername(),
                     studentUser.getName(),
                     student != null && student.getBranch() != null ? student.getBranch() : studentUser.getDepartment(),
                     outstandingDue,
                     feesCleared,
+                    termConfigured,
+                    demandGenerated,
+                    windowOpen,
                     accessGranted,
                     registrationSaved,
                     savedAt,
@@ -599,13 +604,16 @@ public class SemesterCourseRegistrationService {
 
         return new StudentWorkspaceResponse(
                 semester,
-                availableSemesters(),
+                configuredSemesters,
                 mode,
                 studentUser.getUsername(),
                 studentUser.getName(),
                 student != null && student.getBranch() != null ? student.getBranch() : studentUser.getDepartment(),
                 outstandingDue,
                 feesCleared,
+                termConfigured,
+                demandGenerated,
+                windowOpen,
                 accessGranted,
                 registrationSaved,
                 savedAt,
@@ -1640,8 +1648,14 @@ public class SemesterCourseRegistrationService {
     // Student entry should open an actual registration window rather than a
     // newer draft term that may not accept registrations yet.
     private String normalizeStudentSemester(String raw) {
-        if (!isBlank(raw) || termService == null) return normalizeSemester(raw);
+        if (termService == null) return normalizeSemester(raw);
         var terms = termService.list();
+        if (!isBlank(raw)) {
+            String requested = raw.trim().toUpperCase(Locale.ROOT);
+            // Unknown or stale URL parameters cannot invent a term or open access.
+            var known = terms.stream().filter(t -> requested.equalsIgnoreCase(t.getCode())).findFirst();
+            if (known.isPresent()) return known.get().getCode();
+        }
         LocalDateTime now = LocalDateTime.now();
         return terms.stream().filter(t -> t.registrationOpen(now))
             .map(AcademicTerm::getCode).findFirst()
@@ -1886,6 +1900,9 @@ public class SemesterCourseRegistrationService {
             String department,
             double outstandingFeeDue,
             boolean feesCleared,
+            boolean termConfigured,
+            boolean feeDemandGenerated,
+            boolean registrationWindowOpen,
             boolean accessGranted,
             boolean registrationSaved,
             LocalDateTime savedAt,

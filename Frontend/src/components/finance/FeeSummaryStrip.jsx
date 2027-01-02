@@ -7,8 +7,7 @@ const formatInr = (val) => `INR ${Number(val || 0).toLocaleString('en-IN')}`;
 const FeeSummaryStrip = ({
   fees = [],
   transactionsCount = 0,
-  payMethod,
-  onChangePayMethod,
+  gatewayStatus,
   canPay,
   preparingOrder,
   onPayAllDue,
@@ -61,7 +60,9 @@ const FeeSummaryStrip = ({
             {preparingOrder ? 'Starting...' : `Pay Full Balance (${formatInr(totalDue)})`}
           </button>
         ) : (
-          <p className="text-xs text-emerald-300">Cleared · Eligible for Registration &amp; Hall Ticket</p>
+          <p className={totalDue > 0 ? "text-xs text-amber-300" : "text-xs text-slate-400"}>
+            {totalDue > 0 ? "Outstanding fees remain" : "No outstanding balance in this view"}
+          </p>
         )}
       </Card>
 
@@ -70,18 +71,10 @@ const FeeSummaryStrip = ({
           <span>Payment Gateway Mode</span>
           <CreditCard size={15} className="text-red-400" />
         </div>
-        <select
-          aria-label="Preferred Razorpay Method"
-          value={payMethod}
-          onChange={(e) => onChangePayMethod(e.target.value)}
-          className="w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-xs font-bold text-white outline-none focus:border-red-500"
-        >
-          <option value="UPI" className="bg-[#101015]">Razorpay UPI / QR</option>
-          <option value="CARD" className="bg-[#101015]">Credit / Debit Card</option>
-          <option value="NETBANKING" className="bg-[#101015]">NetBanking</option>
-          <option value="WALLET" className="bg-[#101015]">Digital Wallets</option>
-        </select>
-        <p className="text-[11px] text-slate-400">Payment verification and receipts</p>
+        <p className="text-lg font-bold text-white">
+          {gatewayStatus?.mode === 'LIVE' ? 'Live Razorpay' : gatewayStatus?.mode === 'TEST' ? 'Razorpay Test' : gatewayStatus?.mode === 'DEMO' ? 'Local Demo' : gatewayStatus?.mode === 'UNAVAILABLE' ? 'Not configured' : 'Status unavailable'}
+        </p>
+        <p className="text-[11px] text-slate-400">Payment methods are selected only inside hosted Razorpay Checkout.</p>
       </Card>
     </section>
   );
