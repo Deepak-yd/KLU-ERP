@@ -13,4 +13,6 @@ public class CourseQuizAttempt {
     @Column(nullable=false) private int score;
     @Column(nullable=false) private int maxScore;
     @Column(nullable=false) private LocalDateTime submittedAt;
+    @Column(length=16) private String reviewStatus;
+    @Lob private String manualMarksJson;
 }
