@@ -35,38 +35,54 @@ public class CourseQuizController {
   CourseRegistrationRepository r,UserRepository u,PermissionMatrixService p,AcademicTermService t,ObjectMapper m,AuditService audit){
   quizzes=q;attempts=a;sessions=ss;sections=s;registrations=r;users=u;permissions=p;terms=t;mapper=m;this.audit=audit;
  }
- public record Question(String prompt,List<String> options,int correctIndex){}
- public record QuestionView(String prompt,List<String> options,Integer correctIndex){}
+ public record Question(String prompt,List<String> options,Integer correctIndex,String type,Integer points,String language){
+  public Question(String prompt,List<String> options,int correctIndex){this(prompt,options,correctIndex,"MCQ",1,null);}
+  String kind(){return type==null?"MCQ":type;}
+  int weight(){return points==null?1:points;}
+ }
+ public record QuestionView(String prompt,List<String> options,Integer correctIndex,String type,int points,String language){}
  public record ExamProgress(Instant startedAt,Instant deadline,int flaggedEvents,String status){}
  public record QuizView(Long id,String semester,String courseCode,String sectionCode,String title,LocalDateTime closesAt,boolean published,List<QuestionView> questions,AttemptView attempt,boolean protectedExam,Instant opensAt,Instant scheduledClosesAt,Integer durationMinutes,int questionCount,Instant serverNow,ExamProgress progress){}
- public record AttemptView(int score,int maxScore,LocalDateTime submittedAt){}
+ public record AttemptView(int score,int maxScore,LocalDateTime submittedAt,boolean pendingReview){}
  public record Create(String semester,String courseCode,String sectionCode,String title,LocalDateTime closesAt,List<Question> questions,Instant opensAt,Instant scheduledClosesAt,Integer durationMinutes){}
- public record Submit(List<Integer> answers){}
+ public record Submit(List<Object> answers){}
  public record Start(boolean consent,boolean fullscreenReady,boolean cameraReady,boolean microphoneReady){}
- public record Draft(List<Integer> answers){}
+ public record Draft(List<Object> answers){}
  public record Event(String type){}
  public record ExamEvent(String type,Instant receivedAt){}
- public record ExamState(Long quizId,Instant deadline,Instant serverNow,List<QuestionView> questions,List<Integer> answers,int flaggedEvents,AttemptView attempt){}
+ public record ExamState(Long quizId,Instant deadline,Instant serverNow,List<QuestionView> questions,List<Object> answers,int flaggedEvents,AttemptView attempt){}
  private User actor(UserDetails d){return users.findByUsername(d.getUsername()).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED));}
  private void require(User u,PermissionAction a){if(!permissions.hasPermission(u,ErpModule.LMS,a))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"LMS permission required.");}
  private boolean staffOwns(User u,CourseQuiz q){return u.getRole()==Role.ADMIN||u.getRole()==Role.FACULTY&&sections.findBySemesterIgnoreCaseAndCourseCodeIgnoreCaseAndSectionCodeIgnoreCase(q.getSemester(),q.getCourseCode(),q.getSectionCode()).filter(s->s.isActive()&&u.getUsername().equalsIgnoreCase(s.getFacultyUsername())).isPresent();}
  private boolean enrolled(User u,CourseQuiz q){return registrations.findByStudentUsernameIgnoreCaseAndSemesterIgnoreCaseOrderByCreatedAtDesc(u.getUsername(),q.getSemester()).stream().anyMatch(r->SemesterCourseRegistrationService.isSavedStatus(r.getStatus())&&q.getCourseCode().equalsIgnoreCase(r.getCourseCode())&&q.getSectionCode().equalsIgnoreCase(r.getSectionCode()));}
  private List<Question> questions(CourseQuiz q){try{return mapper.readValue(q.getQuestionsJson(),new TypeReference<List<Question>>(){});}catch(Exception x){throw new IllegalStateException("Invalid stored quiz",x);}}
- private List<QuestionView> questionViews(CourseQuiz q,boolean staff){return questions(q).stream().map(x->new QuestionView(x.prompt(),x.options(),staff?x.correctIndex():null)).toList();}
- private List<Integer> savedAnswers(CourseExamSession s){try{return mapper.readValue(s.getDraftJson(),new TypeReference<List<Integer>>(){});}catch(Exception ex){throw new IllegalStateException("Invalid stored exam draft",ex);}}
+ private List<QuestionView> questionViews(CourseQuiz q,boolean staff){return questions(q).stream().map(x->new QuestionView(x.prompt(),x.options()==null?List.of():x.options(),staff?x.correctIndex():null,x.kind(),x.weight(),x.language())).toList();}
+ private List<Object> savedAnswers(CourseExamSession s){try{return mapper.readValue(s.getDraftJson(),new TypeReference<List<Object>>(){});}catch(Exception ex){throw new IllegalStateException("Invalid stored exam draft",ex);}}
  private List<ExamEvent> events(CourseExamSession s){try{return mapper.readValue(s.getEventsJson(),new TypeReference<List<ExamEvent>>(){});}catch(Exception ex){throw new IllegalStateException("Invalid exam events",ex);}}
  private String json(Object value){try{return mapper.writeValueAsString(value);}catch(Exception e){throw new IllegalStateException("Unable to store assessment data",e);}}
- private AttemptView attemptView(CourseQuizAttempt a){return new AttemptView(a.getScore(),a.getMaxScore(),a.getSubmittedAt());}
+ private AttemptView attemptView(CourseQuizAttempt a){return new AttemptView(a.getScore(),a.getMaxScore(),a.getSubmittedAt(),pendingReview(a));}
  private CourseQuiz locked(Long id){return quizzes.lockQuiz(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));}
  private void eligible(User u,CourseQuiz q){require(u,PermissionAction.VIEW);if(!u.isActive()||u.isSuspended()||!q.isPublished()||!enrolled(u,q))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Quiz not available to this enrollment.");}
  private boolean closed(CourseQuiz q){return q.isProtectedExam()?!Instant.now().isBefore(q.getScheduledClosesAt()):!LocalDateTime.now().isBefore(q.getClosesAt());}
- private CourseQuizAttempt saveAttempt(CourseQuiz q,String username,List<Integer> a){
-  var qs=questions(q);int score=0;for(int i=0;i<qs.size();i++)if(a.get(i)==qs.get(i).correctIndex())score++;
-  return attempts.saveAndFlush(CourseQuizAttempt.builder().quizId(q.getId()).studentUsername(username).answersJson(json(a)).score(score).maxScore(qs.size()).submittedAt(LocalDateTime.now()).build());
+ private boolean pendingReview(CourseQuizAttempt a){return "PENDING".equals(a.getReviewStatus());}
+ private List<Object> storedAnswers(CourseQuizAttempt a){try{return mapper.readValue(a.getAnswersJson(),new TypeReference<List<Object>>(){});}catch(Exception e){throw new IllegalStateException("Invalid stored answers",e);}}
+ private int autoScore(List<Question> qs,List<Object> a){int score=0;for(int i=0;i<qs.size();i++){var q=qs.get(i);if("MCQ".equals(q.kind())&&Objects.equals(a.get(i),q.correctIndex()))score+=q.weight();}return score;}
+ private CourseQuizAttempt saveAttempt(CourseQuiz q,String username,List<Object> a){
+  var qs=questions(q);boolean manual=qs.stream().anyMatch(x->!"MCQ".equals(x.kind()));
+  return attempts.saveAndFlush(CourseQuizAttempt.builder().quizId(q.getId()).studentUsername(username).answersJson(json(a)).score(autoScore(qs,a)).maxScore(qs.stream().mapToInt(Question::weight).sum()).reviewStatus(manual?"PENDING":"GRADED").submittedAt(LocalDateTime.now()).build());
  }
- private void validateAnswers(CourseQuiz q,List<Integer> a,boolean allowBlank){
+ private List<Object> blankAnswers(CourseQuiz q){return questions(q).stream().map(x->"MCQ".equals(x.kind())?(Object)(-1):"").toList();}
+ private void validateAnswers(CourseQuiz q,List<Object> a,boolean allowBlank){
   var qs=questions(q);if(a==null||a.size()!=qs.size())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid answer count.");
-  for(int i=0;i<qs.size();i++){Integer answer=a.get(i);if(answer==null||answer<(allowBlank?-1:0)||answer>=qs.get(i).options().size())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid answer.");}
+  for(int i=0;i<qs.size();i++){Question x=qs.get(i);Object v=a.get(i);
+   if("MCQ".equals(x.kind())){if(!(v instanceof Integer n)||n<(allowBlank?-1:0)||n>=x.options().size())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid multiple-choice answer.");}
+   else if(!(v instanceof String t)||t.length()>("CODING".equals(x.kind())?20000:10000)||!allowBlank&&t.isBlank())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid written or code answer.");
+  }
+ }
+ private void validateQuestion(Question x){
+  if(x==null||x.prompt()==null||x.prompt().isBlank()||x.prompt().length()>1000||!Set.of("MCQ","WRITTEN","CODING").contains(x.kind())||x.weight()<1||x.weight()>100)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Check question type, prompt and points.");
+  if("MCQ".equals(x.kind())){if(x.options()==null||x.options().size()<2||x.options().size()>6||x.options().stream().anyMatch(o->o==null||o.isBlank()||o.length()>500)||x.correctIndex()==null||x.correctIndex()<0||x.correctIndex()>=x.options().size())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Check options and correct answer.");}
+  else if("CODING".equals(x.kind())&&(x.language()==null||x.language().isBlank()||x.language().length()>40))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Code language required.");
  }
  private CourseQuizAttempt finish(CourseQuiz q,CourseExamSession s,boolean expired){
   var existing=attempts.findByQuizIdAndStudentUsernameIgnoreCase(q.getId(),s.getStudentUsername());
@@ -105,7 +121,7 @@ public class CourseQuizController {
   if(protectedExam){q.setOpensAt(r.opensAt());q.setScheduledClosesAt(r.scheduledClosesAt());q.setDurationMinutes(r.durationMinutes());}
   terms.require(q.getSemester());
   if(sections.findBySemesterIgnoreCaseAndCourseCodeIgnoreCaseAndSectionCodeIgnoreCase(q.getSemester(),q.getCourseCode(),q.getSectionCode()).filter(CourseSection::isActive).isEmpty()||!staffOwns(u,q))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"You must own the allocated section.");
-  for(Question x:r.questions())if(x==null||x.prompt()==null||x.prompt().isBlank()||x.prompt().length()>1000||x.options()==null||x.options().size()<2||x.options().size()>6||x.options().stream().anyMatch(o->o==null||o.isBlank()||o.length()>500)||x.correctIndex()<0||x.correctIndex()>=x.options().size())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Check each question, options and correct answer.");
+  for(Question x:r.questions())validateQuestion(x);
   q.setQuestionsJson(json(r.questions()));
   return view(quizzes.save(q),u);
  }
@@ -121,7 +137,7 @@ public class CourseQuizController {
   var existing=attempts.findByQuizIdAndStudentUsernameIgnoreCase(id,u.getUsername());
   if(existing.isPresent())throw new ResponseStatusException(HttpStatus.CONFLICT,"Already submitted.");
   CourseExamSession s=session(q,u.getUsername()).orElse(null);
-  if(s==null){if(!now.isBefore(q.getScheduledClosesAt()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Exam closed.");Instant deadline=now.plus(q.getDurationMinutes(),ChronoUnit.MINUTES);if(deadline.isAfter(q.getScheduledClosesAt()))deadline=q.getScheduledClosesAt();s=new CourseExamSession(id,u.getUsername(),now,deadline,json(Collections.nCopies(questions(q).size(),-1)));record(s,"PREFLIGHT_CONSENT_REPORTED",false);sessions.save(s);}
+  if(s==null){if(!now.isBefore(q.getScheduledClosesAt()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Exam closed.");Instant deadline=now.plus(q.getDurationMinutes(),ChronoUnit.MINUTES);if(deadline.isAfter(q.getScheduledClosesAt()))deadline=q.getScheduledClosesAt();s=new CourseExamSession(id,u.getUsername(),now,deadline,json(blankAnswers(q)));record(s,"PREFLIGHT_CONSENT_REPORTED",false);sessions.save(s);}
   else{if(!now.isBefore(s.getDeadline()))return state(q,s,attemptView(finish(q,s,true)));record(s,"RECONNECTED",true);s.setLastSeen(now);sessions.save(s);}
   return state(q,s,null);
  }
@@ -155,8 +171,22 @@ public class CourseQuizController {
   User u=actor(d);require(u,PermissionAction.VIEW);var q=locked(id);if(!staffOwns(u,q))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
   Map<String,CourseExamSession> sessionMap=new HashMap<>();if(q.isProtectedExam())for(var s:sessions.findByQuizId(id)){if("IN_PROGRESS".equals(s.getStatus())&&!Instant.now().isBefore(s.getDeadline()))finish(q,s,true);sessionMap.put(s.getStudentUsername(),s);}
   List<Map<String,Object>> rows=new ArrayList<>();
-  for(var a:attempts.findByQuizIdOrderBySubmittedAtDesc(id)){Map<String,Object> row=new LinkedHashMap<>();row.put("studentUsername",a.getStudentUsername());row.put("score",a.getScore());row.put("maxScore",a.getMaxScore());row.put("submittedAt",a.getSubmittedAt());var s=sessionMap.remove(a.getStudentUsername());if(s!=null)addExamReview(row,s);rows.add(row);}
+  for(var a:attempts.findByQuizIdOrderBySubmittedAtDesc(id)){Map<String,Object> row=new LinkedHashMap<>();row.put("studentUsername",a.getStudentUsername());row.put("score",a.getScore());row.put("maxScore",a.getMaxScore());row.put("submittedAt",a.getSubmittedAt());row.put("pendingReview",pendingReview(a));row.put("answers",storedAnswers(a));var s=sessionMap.remove(a.getStudentUsername());if(s!=null)addExamReview(row,s);rows.add(row);}
   for(var s:sessionMap.values()){Map<String,Object> row=new LinkedHashMap<>();row.put("studentUsername",s.getStudentUsername());addExamReview(row,s);rows.add(row);}return rows;
+ }
+ public record Grade(Map<Integer,Integer> marks){}
+ @PostMapping("/{id}/attempts/{username}/grade") @PreAuthorize("hasAnyRole('ADMIN','FACULTY')") @Transactional
+ public AttemptView grade(@PathVariable Long id,@PathVariable String username,@RequestBody Grade r,@AuthenticationPrincipal UserDetails d){
+  User u=actor(d);require(u,PermissionAction.EDIT);CourseQuiz q=locked(id);if(!staffOwns(u,q))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+  var a=attempts.findByQuizIdAndStudentUsernameIgnoreCase(id,username).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+  if(!pendingReview(a))throw new ResponseStatusException(HttpStatus.CONFLICT,"Attempt is already graded.");
+  var qs=questions(q);var marks=r==null?null:r.marks();if(marks==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Manual marks required.");
+  int score=autoScore(qs,storedAnswers(a));int expected=0;
+  for(int i=0;i<qs.size();i++){Question x=qs.get(i);if(!"MCQ".equals(x.kind())){expected++;Integer mark=marks.get(i);if(mark==null||mark<0||mark>x.weight())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Enter valid marks for each manual question.");score+=mark;}}
+  if(marks.size()!=expected)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Only manual question marks are permitted.");
+  a.setScore(score);a.setReviewStatus("GRADED");a.setManualMarksJson(json(marks));attempts.saveAndFlush(a);
+  audit.record(u.getUsername(),u.getRole().name(),ErpModule.LMS,"CourseQuizAttempt",a.getId().toString(),"GRADE_QUIZ","INFO","Graded written and coding answers","PENDING","GRADED");
+  return attemptView(a);
  }
  private void addExamReview(Map<String,Object> row,CourseExamSession s){row.put("status",s.getStatus());row.put("startedAt",s.getStartedAt());row.put("deadline",s.getDeadline());row.put("lastSeen",s.getLastSeen());row.put("flaggedEvents",s.getViolationCount());row.put("events",events(s));}
 }
